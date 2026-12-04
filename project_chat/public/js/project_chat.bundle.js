@@ -124,7 +124,7 @@ frappe.provide("project_chat");
 			this._onFocus = () => this.markRead();
 			window.addEventListener("focus", this._onFocus);
 			document.addEventListener("visibilitychange", this._onFocus);
-			this._poll = setInterval(() => this.poll(), 15000);
+			this._poll = setInterval(() => this.poll(), 10000);
 		}
 
 		reset() {
@@ -264,7 +264,7 @@ frappe.provide("project_chat");
 								<button class="pc-send" title="${__("Send")}" disabled>${ICON.send}</button>
 						   </div>
 						   <div class="pc-hint">${__("Enter to send · Shift + Enter for a new line")}</div>`
-						: `<div class="pc-readonly">${ICON.lock}<span>${__("Read-only: only project members can send messages.")}</span></div>`
+						: `<div class="pc-readonly">${ICON.lock}<span>${__("View only: you are not a member of this project, so you can read but not send messages.")}</span></div>`
 				}
 			`);
 
@@ -665,8 +665,9 @@ frappe.provide("project_chat");
 		async poll() {
 			// Fallback when the realtime (socket.io) connection is down
 			if (!this.project || !this.$msgs || !this.isVisible() || this.loading) return;
+			// Members get live pushes; Administrator (view-only) and offline sockets poll instead
 			const sock = frappe.realtime && frappe.realtime.socket;
-			if (sock && sock.connected) return;
+			if (sock && sock.connected && this.can_send) return;
 			const last = [...this.messages].reverse().find((m) => !m.pending && !m.failed);
 			try {
 				const res = await PC.call("get_messages", { project: this.project, after: last ? last.creation : null });
@@ -801,6 +802,7 @@ frappe.provide("project_chat");
 							<div class="pc-conv-body">
 								<div class="pc-conv-top">
 									<span class="pc-conv-name" title="${esc(title)}">${esc(title)}</span>
+									${c.member === false ? `<span class="pc-tag">${__("View only")}</span>` : ""}
 									<span class="pc-conv-time${c.unread ? " unread" : ""}">${esc(t)}</span>
 								</div>
 								<div class="pc-conv-bottom">

@@ -129,17 +129,20 @@ def post_system_message(project, text):
 # ---------------------------------------------------------------------------
 @frappe.whitelist()
 def get_conversations():
-	"""Sidebar: every project chat the current user is a member of."""
+	"""Sidebar: every project chat the current user is a member of.
+	Administrator (and Full Access Roles, if allowed in settings) see every project's chat."""
 	user = frappe.session.user
-	projects = list(
-		dict.fromkeys(
-			frappe.get_all(
-				"Project User",
-				filters={"parenttype": "Project", "parentfield": "users", "user": user},
-				pluck="parent",
-			)
+	member_of = set(
+		frappe.get_all(
+			"Project User",
+			filters={"parenttype": "Project", "parentfield": "users", "user": user},
+			pluck="parent",
 		)
 	)
+	if can_read_all_chats(user):
+		projects = frappe.get_all("Project", order_by="modified desc", limit=1000, pluck="name")
+	else:
+		projects = list(member_of)
 	if not projects:
 		return []
 
@@ -172,17 +175,22 @@ def get_conversations():
 			order_by="creation desc",
 			limit=1,
 		)
-		unread_filters = {"project": name, "sender": ("!=", user), "message_type": "Text"}
-		if reads.get(name):
-			unread_filters["creation"] = (">", reads[name])
+		is_member = name in member_of
+		unread = 0
+		if is_member:
+			unread_filters = {"project": name, "sender": ("!=", user), "message_type": "Text"}
+			if reads.get(name):
+				unread_filters["creation"] = (">", reads[name])
+			unread = frappe.db.count("Project Chat Message", unread_filters)
 		out.append(
 			{
 				"name": name,
 				"project_name": p.project_name or name,
 				"status": p.status,
 				"percent_complete": p.percent_complete,
+				"member": is_member,
 				"last_message": serialize(last[0]) if last else None,
-				"unread": frappe.db.count("Project Chat Message", unread_filters),
+				"unread": unread,
 				"activity": str(last[0].creation if last else p.modified),
 			}
 		)

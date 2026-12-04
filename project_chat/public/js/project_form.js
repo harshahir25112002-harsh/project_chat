@@ -1,6 +1,11 @@
 frappe.ui.form.on("Project", {
 	refresh(frm) {
-		if (frm.is_new()) return;
+		// Chat tab + button only for project members (Users table) and Administrator
+		const access = !frm.is_new() && !!(frm.doc.__onload && frm.doc.__onload.pc_chat_access);
+		["pc_chat_html", "pc_chat_tab"].forEach((f) => {
+			if (frm.get_field(f)) frm.toggle_display(f, access);
+		});
+		if (!access) return;
 
 		frm.add_custom_button(__("Open Chat"), () => frappe.set_route("project-chat", frm.doc.name));
 

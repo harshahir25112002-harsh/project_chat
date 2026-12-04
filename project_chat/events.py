@@ -35,6 +35,19 @@ def project_on_update(doc, method=None):
 	broadcast("pc_members", {"project": doc.name}, new | old)
 
 
+def project_onload(doc, method=None):
+	"""Tell the form whether the current user may see this project's chat."""
+	from project_chat.api import can_read
+
+	doc.set_onload("pc_chat_access", 1 if (not doc.is_new() and can_read(doc.name)) else 0)
+
+
+def task_onload(doc, method=None):
+	from project_chat.api import can_read
+
+	doc.set_onload("pc_chat_access", 1 if (doc.get("project") and can_read(doc.project)) else 0)
+
+
 def add_user_to_project(project, user):
 	project_doc = frappe.get_doc("Project", project)
 	if any(r.user == user for r in project_doc.get("users") or []):
@@ -48,8 +61,9 @@ def add_user_to_project(project, user):
 # ToDo (assignments)
 # ---------------------------------------------------------------------------
 def todo_on_update(doc, method=None):
-	"""When a Task is assigned to someone, add them to the Task's Project automatically."""
-	if doc.reference_type != "Task" or not doc.reference_name or not doc.allocated_to:
+	"""Assigning a Project (or a Task of a Project) to someone adds them to the
+	Project's Users table, which gives them the project, its chat and its tasks."""
+	if doc.reference_type not in ("Project", "Task") or not doc.reference_name or not doc.allocated_to:
 		return
 	if doc.status != "Open":
 		return
@@ -57,6 +71,13 @@ def todo_on_update(doc, method=None):
 	before = doc.get_doc_before_save()
 	if before and before.status == "Open":
 		return  # not a new assignment
+
+	if doc.reference_type == "Project":
+		if frappe.db.exists("Project", doc.reference_name) and not is_project_member(
+			doc.reference_name, doc.allocated_to
+		):
+			add_user_to_project(doc.reference_name, doc.allocated_to)
+		return
 
 	task = frappe.db.get_value("Task", doc.reference_name, ["project", "subject"], as_dict=True)
 	if not task or not task.project:

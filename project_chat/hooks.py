@@ -47,10 +47,12 @@ has_permission = {
 # ---------------------------------------------------------------------------
 doc_events = {
 	"Project": {
+		"onload": "project_chat.events.project_onload",
 		"validate": "project_chat.events.project_validate",
 		"on_update": "project_chat.events.project_on_update",
 	},
 	"Task": {
+		"onload": "project_chat.events.task_onload",
 		"on_update": "project_chat.events.task_on_update",
 	},
 	"ToDo": {

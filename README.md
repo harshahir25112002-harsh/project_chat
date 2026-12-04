@@ -8,10 +8,12 @@ Private projects, private tasks and a real-time chat room for every project.
 |---|---|
 | **Project** | Users in the project's **Users** table, plus the project creator |
 | **Task** | Only the users it is **assigned** to, plus the task creator |
-| **Project chat** | Only the users in the project's **Users** table |
-| **Everything** | Administrator + "Full Access Roles" (default: System Manager, Projects Manager) |
+| **Project chat** | Only the users in the project's **Users** table. Nobody else even sees the Chat tab. |
+| **Everything** (all projects, tasks **and all chats**) | **Administrator** |
+| All projects & tasks (not chats) | "Full Access Roles" in Project Chat Settings (default: System Manager, Projects Manager). Clear that field if only Administrator should see everything. |
 
-* Assign a Task to someone and they are **added to the Project automatically**.
+* Assign a **Project** or a **Task** to someone and they are **added to the Project automatically**.
+* Administrator sees every project's chat on `/app/project-chat` (marked "View only").
 * Live chat, with no page refresh: time stamps, date separators, read receipts (✓ / ✓✓),
   "is typing…", unread badges, file and image sharing, delete own message,
   popup and desktop notifications, dark mode, mobile layout.
