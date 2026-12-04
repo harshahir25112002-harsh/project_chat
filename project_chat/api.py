@@ -149,36 +149,6 @@ def _clean_mentions(project, mentions, sender):
 	return out
 
 
-def _notify_mentions(doc, project, mentions):
-	"""Bell notification (and email, per the user's Notification Settings) for mentioned users."""
-	targets = {u for u in mentions if u != ALL}
-	if ALL in mentions:
-		targets |= set(member_ids(project))
-	targets.discard(doc.sender)
-	if not targets:
-		return
-	try:
-		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
-
-		project_name = frappe.db.get_value("Project", project, "project_name") or project
-		snippet = (doc.message or doc.attachment_name or "")[:200]
-		enqueue_create_notification(
-			list(targets),
-			{
-				"type": "Mention",
-				"document_type": "Project",
-				"document_name": project,
-				"subject": _("{0} mentioned you in the {1} chat").format(
-					frappe.bold(get_fullname(doc.sender)), frappe.bold(project_name)
-				),
-				"email_content": frappe.utils.escape_html(snippet),
-				"from_user": doc.sender,
-			},
-		)
-	except Exception:
-		frappe.log_error(title="Project Chat: mention notification failed")
-
-
 def broadcast(event, data, users, after_commit=True):
 	for user in set(u for u in users if u):
 		frappe.publish_realtime(event, data, user=user, after_commit=after_commit)
@@ -409,8 +379,14 @@ def send_message(project, message=None, attachment=None, client_id=None, mention
 	).insert(ignore_permissions=True)
 
 	_set_read(project, user, doc.creation)
-	if mention_list:
-		_notify_mentions(doc, project, mention_list)
+
+	# ERPNext notification bell for members (works for offline users too)
+	try:
+		from project_chat.notifications import queue_message_notifications
+
+		queue_message_notifications(doc, mention_list)
+	except Exception:
+		frappe.log_error(title="Project Chat: could not queue bell notification")
 	return _broadcast_message(doc, project, client_id)
 
 
@@ -428,6 +404,14 @@ def mark_read(project):
 			{"project": project, "user": user, "last_read_on": str(last)},
 			recipients(project),
 		)
+
+	# Reading the chat clears its entries in the notification bell
+	try:
+		from project_chat.notifications import mark_chat_notifications_read
+
+		mark_chat_notifications_read(project, user)
+	except Exception:
+		frappe.log_error(title="Project Chat: could not mark bell notifications read")
 
 
 @frappe.whitelist(methods=["POST"])

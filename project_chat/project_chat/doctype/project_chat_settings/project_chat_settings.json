@@ -10,7 +10,8 @@
   "auto_add_assignee_to_project",
   "chat_section",
   "full_access_can_read_chat",
-  "notify_on_new_message"
+  "notify_on_new_message",
+  "bell_for_every_message"
  ],
  "fields": [
   {
@@ -56,12 +57,19 @@
    "fieldname": "notify_on_new_message",
    "fieldtype": "Check",
    "label": "Show a popup for new chat messages"
+  },
+  {
+   "default": "1",
+   "description": "Add every new chat message to the members' notification bell (grouped per project, so you get one entry with the message count). @mentions always go to the bell. Needs the background worker running.",
+   "fieldname": "bell_for_every_message",
+   "fieldtype": "Check",
+   "label": "Notification bell for every new message"
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-04 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Project Chat",
  "name": "Project Chat Settings",

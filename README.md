@@ -16,6 +16,13 @@ Private projects, private tasks and a real-time chat room for every project.
 * **@mentions** like WhatsApp: type `@` (or click the **@** button) to pick a project member, or `@all`
   for everyone. The mentioned person sees the message highlighted, gets a popup, an **@** badge on the chat
   and an entry in the ERPNext notification bell (and an email, if their Notification Settings allow it).
+* **ERPNext notification bell 🔔**, which works for offline users too:
+  * every new message goes to the bell of the other project members, grouped per project
+    ("Rahul in ERP: … (3 new messages)")
+  * @mentions get their own "X mentioned you in ERP" entry (plus email, per Notification Settings)
+  * clicking an entry opens that project's chat; reading the chat marks its entries as read
+  * needs the bench **background worker** running (it is in a normal production setup)
+  * turn off "Notification bell for every new message" in Project Chat Settings to keep only @mentions
 * **Attachments of any type**: PDF, Excel (xls/xlsx/csv), Word, PowerPoint, images (jpg/png/…),
   video, audio, zip and more. You can send several at once, drag & drop them onto the chat or paste them,
   and you see an upload progress bar. Files are stored as **private** files, so only people who can open the

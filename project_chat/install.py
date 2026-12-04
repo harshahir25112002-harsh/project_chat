@@ -13,6 +13,17 @@ def after_install():
 
 def after_migrate():
 	setup_custom_fields()
+	enable_new_setting_defaults()
+
+
+def enable_new_setting_defaults():
+	"""Switch on settings added in later versions (only the first time they appear)."""
+	stored = frappe.db.sql(
+		"select 1 from `tabSingles` where doctype=%s and field=%s",
+		("Project Chat Settings", "bell_for_every_message"),
+	)
+	if not stored:
+		frappe.db.set_single_value("Project Chat Settings", "bell_for_every_message", 1)
 
 
 def setup_custom_fields():
@@ -49,6 +60,7 @@ def setup_default_settings():
 		settings.full_access_roles = "System Manager\nProjects Manager"
 	settings.auto_add_assignee_to_project = 1
 	settings.notify_on_new_message = 1
+	settings.bell_for_every_message = 1
 	settings.save(ignore_permissions=True)
 
 
