@@ -136,6 +136,11 @@ def task_query(user=None, doctype=None):
 	conditions = [
 		f"`tabTask`.`owner` = {u}",
 		f"`tabTask`.`_assign` like {assign_like}",
+		# Completing a task closes its assignment (ToDo -> Closed) and clears _assign;
+		# the assignee must still see their completed task.
+		"`tabTask`.`name` in (select `td`.`reference_name` from `tabToDo` `td` "
+		f"where `td`.`reference_type` = 'Task' and `td`.`allocated_to` = {u} "
+		"and `td`.`status` in ('Open', 'Closed'))",
 	]
 	if cint(get_settings().get("members_see_all_tasks")):
 		conditions.append(f"`tabTask`.`project` in ({_members_subquery(user)})")
@@ -157,6 +162,18 @@ def task_has_permission(doc, ptype=None, user=None, debug=False):
 		)
 
 	if doc.owner == user or user in get_assignees(doc):
+		return True
+
+	# Assigned before (assignment closed when the task was completed)
+	if frappe.db.exists(
+		"ToDo",
+		{
+			"reference_type": "Task",
+			"reference_name": doc.name,
+			"allocated_to": user,
+			"status": ["in", ["Open", "Closed"]],
+		},
+	):
 		return True
 
 	if cint(get_settings().get("members_see_all_tasks")) and is_project_member(doc.get("project"), user):
