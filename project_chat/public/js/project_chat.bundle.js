@@ -526,7 +526,9 @@ frappe.provide("project_chat");
 
 			let prevDay = null;
 			let prev = null;
-			for (const m of this.messages) {
+			const list = this.messages;
+			for (let i = 0; i < list.length; i++) {
+				const m = list[i];
 				const d = msgDate(m);
 				const day = d.toDateString();
 				if (day !== prevDay) {
@@ -539,7 +541,17 @@ frappe.provide("project_chat");
 					prev = null;
 				}
 				if (m.message_type === "System") {
-					html += `<div class="pc-system"><span>${esc(m.message)}<em>${esc(timeStr(d))}</em></span></div>`;
+					// Collect the run of automatic notes that follow each other on the same day
+					const run = [m];
+					while (
+						i + 1 < list.length &&
+						list[i + 1].message_type === "System" &&
+						list[i + 1].name !== this.first_unread &&
+						msgDate(list[i + 1]).toDateString() === day
+					) {
+						run.push(list[++i]);
+					}
+					html += this.systemHtml(run);
 					prev = null;
 					continue;
 				}
@@ -549,10 +561,82 @@ frappe.provide("project_chat");
 			}
 
 			this.$msgs.html(html);
+			this.$msgs.off("click.pcsys").on("click.pcsys", ".pc-sys-toggle", (e) => {
+				const $g = $(e.currentTarget).closest(".pc-sys-group");
+				const key = $g.attr("data-key");
+				this._openSys = this._openSys || new Set();
+				$g.toggleClass("open");
+				if ($g.hasClass("open")) this._openSys.add(key);
+				else this._openSys.delete(key);
+			});
 			const self = this;
 			this.$msgs.find("img").on("load", function () {
 				if (self._stickBottom) self.scrollBottom();
 			});
+		}
+
+		// ------------------------------------------------- automatic notes
+		// Merge notes about the same thing that happen close together:
+		//   "📌 Task “X” assigned to Harsh" + "... assigned to Roshni" -> "... assigned to Harsh & Roshni"
+		//   "Harsh joined the project" + "Roshni joined the project" -> "Harsh & Roshni joined the project"
+		systemItems(run) {
+			const out = [];
+			for (const m of run) {
+				const d = msgDate(m);
+				const text = String(m.message || "");
+				let kind = null;
+				let key = "";
+				let who = null;
+				let r = text.match(/^(📌.+ assigned to )(.+)$/);
+				if (r) {
+					kind = "assign";
+					key = r[1];
+					who = r[2];
+				} else if ((r = text.match(/^(.+) joined the project$/))) {
+					kind = "join";
+					who = r[1];
+				}
+				const last = out[out.length - 1];
+				if (kind && last && last.kind === kind && last.key === key && d - last.d < 10 * 60 * 1000) {
+					if (!last.who.includes(who)) last.who.push(who);
+					last.d = d;
+					continue;
+				}
+				out.push({ kind, key, who: who ? [who] : [], text, d });
+			}
+			const names = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " & " + a[a.length - 1]);
+			return out.map((it) => ({
+				d: it.d,
+				text:
+					it.kind === "assign"
+						? it.key + names(it.who)
+						: it.kind === "join"
+						? __("{0} joined the project", [names(it.who)])
+						: it.text,
+			}));
+		}
+
+		systemHtml(run) {
+			const items = this.systemItems(run);
+			const line = (it) =>
+				`<div class="pc-system" title="${esc(fullStamp(it.d))}"><span><span class="pc-sys-text">${esc(it.text)}</span><em>${esc(timeStr(it.d))}</em></span></div>`;
+			if (items.length < 3) return items.map(line).join("");
+
+			// 3 or more notes in a row: fold the earlier ones, keep the latest visible
+			const earlier = items.slice(0, -1);
+			const key = run[0].name;
+			const open = this._openSys && this._openSys.has(key);
+			const from = timeStr(earlier[0].d);
+			const to = timeStr(earlier[earlier.length - 1].d);
+			return `
+				<div class="pc-sys-group${open ? " open" : ""}" data-key="${esc(key)}">
+					<div class="pc-system"><button class="pc-sys-toggle" type="button">
+						<span class="pc-sys-caret">▸</span>${__("{0} earlier updates", [earlier.length])}
+						<em>${esc(from === to ? from : from + " – " + to)}</em>
+					</button></div>
+					<div class="pc-sys-items">${earlier.map(line).join("")}</div>
+				</div>
+				${line(items[items.length - 1])}`;
 		}
 
 		bubble(m, d, grouped) {
