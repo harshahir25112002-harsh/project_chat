@@ -1,0 +1,91 @@
+import frappe
+from frappe import _
+from frappe.utils import cint, get_fullname
+
+from project_chat.permissions import get_settings, is_project_member
+
+
+# ---------------------------------------------------------------------------
+# Project
+# ---------------------------------------------------------------------------
+def project_validate(doc, method=None):
+	"""ERPNext emails a 'portal invitation' to every user in the Users table.
+	Internal (System) users don't need it, so mark it as already sent."""
+	for row in doc.get("users") or []:
+		if row.user and not row.welcome_email_sent:
+			if frappe.db.get_value("User", row.user, "user_type") == "System User":
+				row.welcome_email_sent = 1
+
+
+def project_on_update(doc, method=None):
+	from project_chat.api import broadcast, post_system_message
+
+	before = doc.get_doc_before_save()
+	old = {r.user for r in (before.get("users") if before else []) if r.user}
+	new = {r.user for r in doc.get("users") or [] if r.user}
+	added, removed = new - old, old - new
+	if not added and not removed:
+		return
+
+	for user in added:
+		post_system_message(doc.name, _("{0} joined the project").format(get_fullname(user)))
+	for user in removed:
+		post_system_message(doc.name, _("{0} was removed from the project").format(get_fullname(user)))
+
+	broadcast("pc_members", {"project": doc.name}, new | old)
+
+
+def add_user_to_project(project, user):
+	project_doc = frappe.get_doc("Project", project)
+	if any(r.user == user for r in project_doc.get("users") or []):
+		return
+	project_doc.append("users", {"user": user, "welcome_email_sent": 1})
+	project_doc.flags.ignore_permissions = True
+	project_doc.save(ignore_permissions=True)
+
+
+# ---------------------------------------------------------------------------
+# ToDo (assignments)
+# ---------------------------------------------------------------------------
+def todo_on_update(doc, method=None):
+	"""When a Task is assigned to someone, add them to the Task's Project automatically."""
+	if doc.reference_type != "Task" or not doc.reference_name or not doc.allocated_to:
+		return
+	if doc.status != "Open":
+		return
+
+	before = doc.get_doc_before_save()
+	if before and before.status == "Open":
+		return  # not a new assignment
+
+	task = frappe.db.get_value("Task", doc.reference_name, ["project", "subject"], as_dict=True)
+	if not task or not task.project:
+		return
+
+	if cint(get_settings().get("auto_add_assignee_to_project")) and not is_project_member(
+		task.project, doc.allocated_to
+	):
+		add_user_to_project(task.project, doc.allocated_to)
+
+	from project_chat.api import post_system_message
+
+	post_system_message(
+		task.project,
+		_("📌 Task “{0}” assigned to {1}").format(task.subject, get_fullname(doc.allocated_to)),
+	)
+
+
+# ---------------------------------------------------------------------------
+# Task
+# ---------------------------------------------------------------------------
+def task_on_update(doc, method=None):
+	if not doc.project:
+		return
+	before = doc.get_doc_before_save()
+	if before and before.status != doc.status and doc.status == "Completed":
+		from project_chat.api import post_system_message
+
+		post_system_message(
+			doc.project,
+			_("✅ Task “{0}” completed by {1}").format(doc.subject, get_fullname(frappe.session.user)),
+		)

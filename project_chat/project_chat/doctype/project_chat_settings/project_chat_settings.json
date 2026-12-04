@@ -1,0 +1,81 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "visibility_section",
+  "full_access_roles",
+  "members_see_all_tasks",
+  "auto_add_assignee_to_project",
+  "chat_section",
+  "full_access_can_read_chat",
+  "notify_on_new_message"
+ ],
+ "fields": [
+  {
+   "fieldname": "visibility_section",
+   "fieldtype": "Section Break",
+   "label": "Project & Task Visibility"
+  },
+  {
+   "default": "System Manager\nProjects Manager",
+   "description": "One role per line. Users with these roles see every Project and Task. Everyone else sees only the projects where they are in the Users table, and only the tasks assigned to them.",
+   "fieldname": "full_access_roles",
+   "fieldtype": "Small Text",
+   "label": "Full Access Roles"
+  },
+  {
+   "default": "0",
+   "description": "If unchecked, a user sees only the tasks assigned to them (or created by them).",
+   "fieldname": "members_see_all_tasks",
+   "fieldtype": "Check",
+   "label": "Project members can see all tasks of their projects"
+  },
+  {
+   "default": "1",
+   "description": "When a Task is assigned to someone, add them to the Task's Project automatically (so they can see the project and join its chat).",
+   "fieldname": "auto_add_assignee_to_project",
+   "fieldtype": "Check",
+   "label": "Auto-add task assignee to the project"
+  },
+  {
+   "fieldname": "chat_section",
+   "fieldtype": "Section Break",
+   "label": "Chat"
+  },
+  {
+   "default": "0",
+   "description": "Keep unchecked for fully private chats: only the project's members can read them.",
+   "fieldname": "full_access_can_read_chat",
+   "fieldtype": "Check",
+   "label": "Full Access Roles can read project chats (read-only)"
+  },
+  {
+   "default": "1",
+   "fieldname": "notify_on_new_message",
+   "fieldtype": "Check",
+   "label": "Show a popup for new chat messages"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-04 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Project Chat",
+ "name": "Project Chat Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
