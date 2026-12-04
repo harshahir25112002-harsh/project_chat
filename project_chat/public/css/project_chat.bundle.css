@@ -642,6 +642,12 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.pc-mention-empty {
+	padding: 10px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--text-muted);
+}
 .pc-av-all {
 	background: var(--primary);
 	font-size: 14px !important;

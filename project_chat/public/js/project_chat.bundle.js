@@ -448,8 +448,16 @@ frappe.provide("project_chat");
 			if (!this.can_send) return;
 			this.$input.on("input", () => this.onInput());
 			this.$input.on("click", () => this.checkMention());
-			this.$input.on("blur", () => setTimeout(() => this.closeMentions(), 150));
-			this.$el.find(".pc-at").on("click", () => this.startMention());
+			this.$input.on("blur", () =>
+				setTimeout(() => {
+					// close only if focus really left the input (not when clicking the @ button / list)
+					if (this.$input && document.activeElement !== this.$input[0]) this.closeMentions();
+				}, 200)
+			);
+			this.$el
+				.find(".pc-at")
+				.on("mousedown", (e) => e.preventDefault()) // keep focus in the input
+				.on("click", () => this.startMention());
 			this.$el.find(".pc-mention-pop").on("mousedown", ".pc-mention-item", (e) => {
 				e.preventDefault();
 				this.pickMention(+$(e.currentTarget).attr("data-i"));
@@ -613,7 +621,19 @@ frappe.provide("project_chat");
 			const match = before.match(/(^|\s)@([^\s@]{0,30})$/);
 			if (!match) return this.closeMentions();
 			const items = this.mentionCandidates(match[2]);
-			if (!items.length) return this.closeMentions();
+			if (!items.length) {
+				if (match[2]) return this.closeMentions(); // typed a name nobody matches
+				this.mention = null;
+				this.$el
+					.find(".pc-mention-pop")
+					.html(
+						`<div class="pc-mention-empty">${__(
+							"No other members in this project yet. Add users to the project's Users table (or assign them a task) to mention them."
+						)}</div>`
+					)
+					.addClass("show");
+				return;
+			}
 			const keep = this.mention && this.mention.index < items.length ? this.mention.index : 0;
 			this.mention = { start: pos - match[2].length - 1, end: pos, items, index: keep };
 			this.renderMentions();
