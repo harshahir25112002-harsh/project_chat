@@ -99,6 +99,20 @@ def todo_on_update(doc, method=None):
 # ---------------------------------------------------------------------------
 # Task
 # ---------------------------------------------------------------------------
+def task_validate(doc, method=None):
+	"""'Completed By' must be a member of the task's project (the project's Users table)."""
+	if not doc.get("completed_by") or not doc.get("project"):
+		return
+	if not (doc.is_new() or doc.has_value_changed("completed_by") or doc.has_value_changed("project")):
+		return
+	if not is_project_member(doc.project, doc.completed_by):
+		frappe.throw(
+			_("Completed By: {0} is not a member of project {1}. Choose a user from the project's Users table.").format(
+				frappe.bold(get_fullname(doc.completed_by)), frappe.bold(doc.project)
+			)
+		)
+
+
 def task_on_update(doc, method=None):
 	if not doc.project:
 		return
@@ -108,5 +122,7 @@ def task_on_update(doc, method=None):
 
 		post_system_message(
 			doc.project,
-			_("✅ Task “{0}” completed by {1}").format(doc.subject, get_fullname(frappe.session.user)),
+			_("✅ Task “{0}” completed by {1}").format(
+				doc.subject, get_fullname(doc.get("completed_by") or frappe.session.user)
+			),
 		)

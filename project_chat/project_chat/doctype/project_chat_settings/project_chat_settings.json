@@ -53,10 +53,11 @@
    "label": "Full Access Roles can read project chats (read-only)"
   },
   {
-   "default": "1",
+   "default": "0",
+   "description": "Off = new messages appear only in the notification bell. On = also show a small pop-up in the corner while ERPNext is open.",
    "fieldname": "notify_on_new_message",
    "fieldtype": "Check",
-   "label": "Show a popup for new chat messages"
+   "label": "Also show a pop-up for new chat messages"
   },
   {
    "default": "1",
@@ -69,7 +70,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 14:00:00.000000",
+ "modified": "2026-12-04 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Project Chat",
  "name": "Project Chat Settings",

@@ -23,6 +23,8 @@ Private projects, private tasks and a real-time chat room for every project.
   * clicking an entry opens that project's chat; reading the chat marks its entries as read
   * needs the bench **background worker** running (it is in a normal production setup)
   * turn off "Notification bell for every new message" in Project Chat Settings to keep only @mentions
+  * no Windows/browser desktop pop-ups. A small in-app pop-up can be switched on with
+    "Also show a pop-up for new chat messages" (off by default)
 * **Attachments of any type**: PDF, Excel (xls/xlsx/csv), Word, PowerPoint, images (jpg/png/…),
   video, audio, zip and more. You can send several at once, drag & drop them onto the chat or paste them,
   and you see an upload progress bar. Files are stored as **private** files, so only people who can open the
@@ -34,6 +36,8 @@ Private projects, private tasks and a real-time chat room for every project.
 * Live chat, with no page refresh: time stamps, date separators, read receipts (✓ / ✓✓),
   "is typing…", unread badges, file and image sharing, delete own message,
   popup and desktop notifications, dark mode, mobile layout.
+* **Task → Completed By** lists only the members of the task's project (and saving checks it).
+  **Completed On** is a date you fill in yourself.
 * Automatic chat notes: "X joined the project", "📌 Task assigned to Y", "✅ Task completed".
 
 ## Where to find it
@@ -74,6 +78,7 @@ falls back to checking for new messages every 15 seconds.
    * *Project members can see all tasks of their projects*: off = users see only their own tasks
    * *Auto-add task assignee to the project*: on by default
    * *Full Access Roles can read project chats*: off = chats are 100% private to members
+   * *Also show a pop-up for new chat messages*: off = notifications only in the bell 🔔
 
 ## Daily use
 

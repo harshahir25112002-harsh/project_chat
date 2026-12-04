@@ -53,6 +53,7 @@ doc_events = {
 	},
 	"Task": {
 		"onload": "project_chat.events.task_onload",
+		"validate": "project_chat.events.task_validate",
 		"on_update": "project_chat.events.task_on_update",
 	},
 	"ToDo": {

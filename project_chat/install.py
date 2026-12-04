@@ -59,7 +59,7 @@ def setup_default_settings():
 	if not settings.full_access_roles:
 		settings.full_access_roles = "System Manager\nProjects Manager"
 	settings.auto_add_assignee_to_project = 1
-	settings.notify_on_new_message = 1
+	settings.notify_on_new_message = 0
 	settings.bell_for_every_message = 1
 	settings.save(ignore_permissions=True)
 

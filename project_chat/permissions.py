@@ -26,7 +26,7 @@ DEFAULT_SETTINGS = frappe._dict(
 	members_see_all_tasks=0,
 	auto_add_assignee_to_project=1,
 	full_access_can_read_chat=0,
-	notify_on_new_message=1,
+	notify_on_new_message=0,
 	bell_for_every_message=1,
 )
 

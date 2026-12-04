@@ -437,3 +437,27 @@ def delete_message(name):
 	project = doc.project
 	doc.delete(ignore_permissions=True)
 	broadcast("pc_deleted", {"project": project, "name": name}, recipients(project))
+
+
+# ---------------------------------------------------------------------------
+# Task "Completed By": only the members of the task's project
+# ---------------------------------------------------------------------------
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def project_member_query(doctype, txt, searchfield, start, page_len, filters):
+	project = (filters or {}).get("project")
+	if not project or not frappe.has_permission("Project", "read", project):
+		return []
+	return frappe.db.sql(
+		"""
+		select `u`.`name`, `u`.`full_name`
+		from `tabProject User` `pu`
+		join `tabUser` `u` on `u`.`name` = `pu`.`user`
+		where `pu`.`parenttype` = 'Project' and `pu`.`parentfield` = 'users'
+			and `pu`.`parent` = %(project)s and `u`.`enabled` = 1
+			and (`u`.`name` like %(txt)s or `u`.`full_name` like %(txt)s)
+		order by `pu`.`idx`
+		limit %(page_len)s offset %(start)s
+		""",
+		{"project": project, "txt": f"%{txt or ''}%", "start": cint(start), "page_len": cint(page_len) or 20},
+	)

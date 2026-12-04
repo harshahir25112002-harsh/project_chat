@@ -1126,7 +1126,6 @@ frappe.provide("project_chat");
 				this.renderList();
 			});
 			this.$el.on("click", ".pc-conv", (e) => this.open($(e.currentTarget).attr("data-project"), true));
-			this.$el.one("click", askNotificationPermission);
 			PC.apps.add(this);
 		}
 
@@ -1274,25 +1273,16 @@ frappe.provide("project_chat");
 	// =================================================================
 	// Notifications + realtime wiring
 	// =================================================================
-	let askedPermission = false;
-	function askNotificationPermission() {
-		if (askedPermission || !("Notification" in window)) return;
-		askedPermission = true;
-		if (Notification.permission === "default") {
-			try {
-				Notification.requestPermission();
-			} catch (e) {
-				// ignore
-			}
-		}
-	}
-
+	// New messages go to the ERPNext notification bell (server side).
+	// The small in-app pop-up below is optional ("Show a pop-up ..." in Project Chat Settings, off by default).
+	// No browser / Windows desktop notifications are used.
 	function notify(m) {
 		if (!m || m.sender === ME() || m.message_type === "System") return;
 		// Admins receive every project's messages live, but popups only for their own projects
 		if (Array.isArray(m.members) && !m.members.includes(ME())) return;
 		const boot = (frappe.boot && frappe.boot.project_chat) || {};
-		if (boot.notify === 0) return;
+		if (!boot.notify) return;
+		if (document.hidden) return;
 		const showing = [...PC.views].some((v) => v.project === m.project && v.isVisible());
 		if (showing) return;
 
@@ -1303,30 +1293,12 @@ frappe.provide("project_chat");
 			? __("{0} mentioned you", [m.sender_name])
 			: m.sender_name;
 
-		if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-			try {
-				const n = new Notification(`${mentioned ? "@ " : ""}${heading} · ${where}`, {
-					body: text,
-					tag: "pc-" + m.project,
-					requireInteraction: mentioned,
-				});
-				n.onclick = () => {
-					window.focus();
-					frappe.set_route("project-chat", m.project);
-					n.close();
-				};
-				return;
-			} catch (e) {
-				// fall through to in-app alert
-			}
-		}
-
 		const $alert = frappe.show_alert(
 			{
-				message: `<div class="pc-toast">${mentioned ? `<span class="pc-toast-at">@</span>` : ""}<div><div><b>${esc(heading)}</b> <span class="text-muted">· ${esc(where)}</span></div><div class="pc-toast-text">${esc(text)}</div></div></div>`,
-				indicator: mentioned ? "orange" : "blue",
+				message: `<div class="pc-toast"><div><div><b>${esc(heading)}</b> <span class="text-muted">· ${esc(where)}</span></div><div class="pc-toast-text">${esc(text)}</div></div></div>`,
+				indicator: "blue",
 			},
-			mentioned ? 12 : 6
+			6
 		);
 		if ($alert && $alert.on) {
 			$alert.css("cursor", "pointer").on("click", () => frappe.set_route("project-chat", m.project));
