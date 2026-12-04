@@ -13,7 +13,9 @@
   "section_break_1",
   "message",
   "attachment",
-  "attachment_name"
+  "attachment_name",
+  "attachment_size",
+  "mentions"
  ],
  "fields": [
   {
@@ -73,11 +75,24 @@
    "fieldtype": "Data",
    "label": "Attachment Name",
    "read_only": 1
+  },
+  {
+   "fieldname": "attachment_size",
+   "fieldtype": "Int",
+   "label": "Attachment Size (bytes)",
+   "read_only": 1
+  },
+  {
+   "description": "JSON list of mentioned users (\"__all__\" = everyone)",
+   "fieldname": "mentions",
+   "fieldtype": "Small Text",
+   "label": "Mentions",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Project Chat",
  "name": "Project Chat Message",

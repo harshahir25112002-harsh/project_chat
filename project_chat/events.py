@@ -18,7 +18,7 @@ def project_validate(doc, method=None):
 
 
 def project_on_update(doc, method=None):
-	from project_chat.api import broadcast, post_system_message
+	from project_chat.api import broadcast, chat_admin_ids, post_system_message
 
 	before = doc.get_doc_before_save()
 	old = {r.user for r in (before.get("users") if before else []) if r.user}
@@ -32,7 +32,7 @@ def project_on_update(doc, method=None):
 	for user in removed:
 		post_system_message(doc.name, _("{0} was removed from the project").format(get_fullname(user)))
 
-	broadcast("pc_members", {"project": doc.name}, new | old)
+	broadcast("pc_members", {"project": doc.name}, new | old | set(chat_admin_ids()))
 
 
 def project_onload(doc, method=None):

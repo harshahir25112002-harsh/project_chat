@@ -1,8 +1,15 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, get_fullname
 
-from project_chat.permissions import can_read_all_chats, has_full_access, is_project_member
+from project_chat.permissions import (
+	CHAT_ADMIN_ROLES,
+	can_read_all_chats,
+	is_chat_admin,
+	is_project_member,
+)
 
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp")
 MAX_MESSAGE_LENGTH = 5000
@@ -15,8 +22,11 @@ MSG_FIELDS = [
 	"message_type",
 	"attachment",
 	"attachment_name",
+	"attachment_size",
+	"mentions",
 	"creation",
 ]
+ALL = "__all__"  # "@all" mention token
 
 
 # ---------------------------------------------------------------------------
@@ -58,13 +68,38 @@ def member_ids(project):
 	return [m["user"] for m in get_chat_members(project)]
 
 
+def chat_admin_ids():
+	"""Enabled desk users with an admin role (System Manager) + Administrator."""
+	users = set(
+		frappe.get_all(
+			"Has Role",
+			filters={"role": ("in", list(CHAT_ADMIN_ROLES)), "parenttype": "User"},
+			pluck="parent",
+		)
+	)
+	users.add("Administrator")
+	return frappe.get_all(
+		"User", filters={"name": ("in", list(users)), "enabled": 1}, pluck="name"
+	)
+
+
+def recipients(project):
+	"""Who receives live updates of a project chat: its members + admins."""
+	return list(set(member_ids(project)) | set(chat_admin_ids()))
+
+
 def can_read(project, user=None):
 	user = user or frappe.session.user
 	return is_project_member(project, user) or can_read_all_chats(user)
 
 
-def require_member(project):
-	if not project or not is_project_member(project):
+def can_send(project, user=None):
+	user = user or frappe.session.user
+	return is_project_member(project, user) or is_chat_admin(user)
+
+
+def require_sender(project):
+	if not project or not frappe.db.exists("Project", project) or not can_send(project):
 		frappe.throw(_("Only members of this project can send messages."), frappe.PermissionError)
 
 
@@ -79,6 +114,8 @@ def serialize(d, project_name=None):
 		"message_type": d.get("message_type") or "Text",
 		"attachment": url,
 		"attachment_name": d.get("attachment_name"),
+		"attachment_size": d.get("attachment_size"),
+		"mentions": _parse_mentions(d.get("mentions")),
 		"is_image": bool(url and url.lower().split("?")[0].endswith(IMAGE_EXT)),
 		"creation": str(d.get("creation")),
 	}
@@ -87,9 +124,74 @@ def serialize(d, project_name=None):
 	return data
 
 
+def _parse_mentions(value):
+	if not value:
+		return []
+	if isinstance(value, (list, tuple)):
+		return list(value)
+	try:
+		parsed = json.loads(value)
+		return parsed if isinstance(parsed, list) else []
+	except Exception:
+		return []
+
+
+def _clean_mentions(project, mentions, sender):
+	"""Keep only real members of the project (and the @all token)."""
+	wanted = _parse_mentions(mentions)
+	if not wanted:
+		return []
+	members = set(member_ids(project))
+	out = [ALL] if ALL in wanted else []
+	for user in wanted:
+		if user != ALL and user in members and user != sender and user not in out:
+			out.append(user)
+	return out
+
+
+def _notify_mentions(doc, project, mentions):
+	"""Bell notification (and email, per the user's Notification Settings) for mentioned users."""
+	targets = {u for u in mentions if u != ALL}
+	if ALL in mentions:
+		targets |= set(member_ids(project))
+	targets.discard(doc.sender)
+	if not targets:
+		return
+	try:
+		from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
+
+		project_name = frappe.db.get_value("Project", project, "project_name") or project
+		snippet = (doc.message or doc.attachment_name or "")[:200]
+		enqueue_create_notification(
+			list(targets),
+			{
+				"type": "Mention",
+				"document_type": "Project",
+				"document_name": project,
+				"subject": _("{0} mentioned you in the {1} chat").format(
+					frappe.bold(get_fullname(doc.sender)), frappe.bold(project_name)
+				),
+				"email_content": frappe.utils.escape_html(snippet),
+				"from_user": doc.sender,
+			},
+		)
+	except Exception:
+		frappe.log_error(title="Project Chat: mention notification failed")
+
+
 def broadcast(event, data, users, after_commit=True):
 	for user in set(u for u in users if u):
 		frappe.publish_realtime(event, data, user=user, after_commit=after_commit)
+
+
+def _broadcast_message(doc, project, client_id=None):
+	members = member_ids(project)
+	data = serialize(doc, frappe.db.get_value("Project", project, "project_name"))
+	data["members"] = members  # client uses this to show popups only to members
+	if client_id:
+		data["client_id"] = client_id
+	broadcast("pc_message", data, set(members) | set(chat_admin_ids()))
+	return data
 
 
 def _set_read(project, user, last):
@@ -120,8 +222,17 @@ def post_system_message(project, text):
 			"message_type": "System",
 		}
 	).insert(ignore_permissions=True)
-	project_name = frappe.db.get_value("Project", project, "project_name")
-	broadcast("pc_message", serialize(doc, project_name), member_ids(project))
+	_broadcast_message(doc, project)
+
+
+def _get_reads(project):
+	return {
+		r.user: str(r.last_read_on)
+		for r in frappe.get_all(
+			"Project Chat Read", filters={"project": project}, fields=["user", "last_read_on"]
+		)
+		if r.last_read_on
+	}
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +241,7 @@ def post_system_message(project, text):
 @frappe.whitelist()
 def get_conversations():
 	"""Sidebar: every project chat the current user is a member of.
-	Administrator (and Full Access Roles, if allowed in settings) see every project's chat."""
+	Admins (Administrator / System Manager) see every project's chat."""
 	user = frappe.session.user
 	member_of = set(
 		frappe.get_all(
@@ -146,6 +257,7 @@ def get_conversations():
 	if not projects:
 		return []
 
+	admin = is_chat_admin(user)
 	pdata = {
 		p.name: p
 		for p in frappe.get_all(
@@ -176,12 +288,18 @@ def get_conversations():
 			limit=1,
 		)
 		is_member = name in member_of
-		unread = 0
+		unread = unread_mentions = 0
 		if is_member:
 			unread_filters = {"project": name, "sender": ("!=", user), "message_type": "Text"}
 			if reads.get(name):
 				unread_filters["creation"] = (">", reads[name])
 			unread = frappe.db.count("Project Chat Message", unread_filters)
+			if unread:
+				for token in (user, ALL):
+					unread_mentions += frappe.db.count(
+						"Project Chat Message",
+						{**unread_filters, "mentions": ("like", f'%"{token}"%')},
+					)
 		out.append(
 			{
 				"name": name,
@@ -189,8 +307,10 @@ def get_conversations():
 				"status": p.status,
 				"percent_complete": p.percent_complete,
 				"member": is_member,
+				"can_send": is_member or admin,
 				"last_message": serialize(last[0]) if last else None,
 				"unread": unread,
+				"mentions": unread_mentions,
 				"activity": str(last[0].creation if last else p.modified),
 			}
 		)
@@ -235,39 +355,32 @@ def get_messages(project, before=None, after=None, limit=40):
 				),
 				"members": get_chat_members(project),
 				"reads": _get_reads(project),
-				"can_send": is_project_member(project),
+				"can_send": can_send(project),
+				"is_member": is_project_member(project),
+				"is_admin": is_chat_admin(),
 			}
 		)
 	return res
 
 
-def _get_reads(project):
-	return {
-		r.user: str(r.last_read_on)
-		for r in frappe.get_all(
-			"Project Chat Read", filters={"project": project}, fields=["user", "last_read_on"]
-		)
-		if r.last_read_on
-	}
-
-
 @frappe.whitelist(methods=["POST"])
-def send_message(project, message=None, attachment=None, client_id=None):
-	require_member(project)
+def send_message(project, message=None, attachment=None, client_id=None, mentions=None):
+	require_sender(project)
 	user = frappe.session.user
 	message = (message or "").strip()
+	mention_list = _clean_mentions(project, mentions, user)
 
 	if not message and not attachment:
 		frappe.throw(_("Message is empty"))
 	if len(message) > MAX_MESSAGE_LENGTH:
 		frappe.throw(_("Message is too long (max {0} characters)").format(MAX_MESSAGE_LENGTH))
 
-	attachment_name = None
+	attachment_name = attachment_size = None
 	if attachment:
 		file = frappe.db.get_value(
 			"File",
 			{"file_url": attachment, "owner": user},
-			["name", "file_name"],
+			["name", "file_name", "file_size"],
 			as_dict=True,
 			order_by="creation desc",
 		)
@@ -278,6 +391,7 @@ def send_message(project, message=None, attachment=None, client_id=None):
 			"File", file.name, {"attached_to_doctype": "Project", "attached_to_name": project}
 		)
 		attachment_name = file.file_name
+		attachment_size = file.file_size
 
 	doc = frappe.get_doc(
 		{
@@ -289,21 +403,21 @@ def send_message(project, message=None, attachment=None, client_id=None):
 			"message_type": "Text",
 			"attachment": attachment,
 			"attachment_name": attachment_name,
+			"attachment_size": attachment_size,
+			"mentions": json.dumps(mention_list) if mention_list else None,
 		}
 	).insert(ignore_permissions=True)
 
 	_set_read(project, user, doc.creation)
-
-	data = serialize(doc, frappe.db.get_value("Project", project, "project_name"))
-	data["client_id"] = client_id
-	broadcast("pc_message", data, member_ids(project))
-	return data
+	if mention_list:
+		_notify_mentions(doc, project, mention_list)
+	return _broadcast_message(doc, project, client_id)
 
 
 @frappe.whitelist(methods=["POST"])
 def mark_read(project):
 	user = frappe.session.user
-	if not is_project_member(project, user):
+	if not can_send(project, user):
 		return
 	last = frappe.db.get_value(
 		"Project Chat Message", {"project": project}, "creation", order_by="creation desc"
@@ -312,16 +426,16 @@ def mark_read(project):
 		broadcast(
 			"pc_read",
 			{"project": project, "user": user, "last_read_on": str(last)},
-			member_ids(project),
+			recipients(project),
 		)
 
 
 @frappe.whitelist(methods=["POST"])
 def typing(project):
 	user = frappe.session.user
-	if not is_project_member(project, user):
+	if not can_send(project, user):
 		return
-	others = [u for u in member_ids(project) if u != user]
+	others = [u for u in recipients(project) if u != user]
 	broadcast(
 		"pc_typing",
 		{"project": project, "user": user, "full_name": get_fullname(user)},
@@ -334,8 +448,8 @@ def typing(project):
 def delete_message(name):
 	doc = frappe.get_doc("Project Chat Message", name)
 	user = frappe.session.user
-	if doc.sender != user and not has_full_access(user):
+	if doc.sender != user and not is_chat_admin(user):
 		frappe.throw(_("You can only delete your own messages."), frappe.PermissionError)
 	project = doc.project
 	doc.delete(ignore_permissions=True)
-	broadcast("pc_deleted", {"project": project, "name": name}, member_ids(project))
+	broadcast("pc_deleted", {"project": project, "name": name}, recipients(project))

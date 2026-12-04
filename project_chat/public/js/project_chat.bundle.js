@@ -28,6 +28,8 @@ frappe.provide("project_chat");
 		alert_lg: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>', 28),
 		lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 13),
 		lock_lg: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', 28),
+		download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>', 16),
+		upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>', 36),
 		external: svg('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', 14),
 	};
 
@@ -90,11 +92,114 @@ frappe.provide("project_chat");
 		if ((now - d) / 86400000 < 7) return d.toLocaleDateString([], { weekday: "short" });
 		return d.toLocaleDateString([], { day: "2-digit", month: "short" });
 	}
-	function fmtText(t) {
-		return esc(t).replace(
-			/(https?:\/\/[^\s<]+)/g,
+	// labels: [{ label: "@Full Name", me: bool }]
+	function fmtText(t, labels = []) {
+		let html = esc(t);
+		const spans = [];
+		[...labels]
+			.sort((a, b) => b.label.length - a.label.length)
+			.forEach((l) => {
+				const needle = esc(l.label);
+				if (!needle || !html.includes(needle)) return;
+				const token = `\u0000${spans.length}\u0000`;
+				spans.push(`<span class="pc-mention${l.me ? " me" : ""}">${needle}</span>`);
+				html = html.split(needle).join(token);
+			});
+		html = html.replace(
+			/(https?:\/\/[^\s<\u0000]+)/g,
 			(u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`
 		);
+		return html.replace(/\u0000(\d+)\u0000/g, (_, i) => spans[+i]);
+	}
+
+	const ALL = "__all__";
+	function mentionsMe(m) {
+		const ids = m && m.mentions;
+		if (!Array.isArray(ids) || !ids.length || m.sender === ME()) return false;
+		if (ids.includes(ME())) return true;
+		return ids.includes(ALL) && (!Array.isArray(m.members) || m.members.includes(ME()));
+	}
+
+	// ------------------------------------------------------------ files
+	const IMG_EXT_RE = /^(png|jpe?g|gif|webp|svg|bmp)$/i;
+	const VIDEO_EXT_RE = /^(mp4|webm|ogv|mov|m4v)$/i;
+	const AUDIO_EXT_RE = /^(mp3|wav|ogg|m4a|aac)$/i;
+	const FILE_TYPES = {
+		pdf: ["PDF", "#e5484d"],
+		xls: ["XLS", "#1f9d55"], xlsx: ["XLS", "#1f9d55"], xlsm: ["XLS", "#1f9d55"], csv: ["CSV", "#1f9d55"], ods: ["ODS", "#1f9d55"],
+		doc: ["DOC", "#2f6fde"], docx: ["DOC", "#2f6fde"], odt: ["ODT", "#2f6fde"], rtf: ["RTF", "#2f6fde"],
+		ppt: ["PPT", "#e8730c"], pptx: ["PPT", "#e8730c"], odp: ["ODP", "#e8730c"],
+		txt: ["TXT", "#6b7785"], json: ["JSON", "#6b7785"], xml: ["XML", "#6b7785"],
+		zip: ["ZIP", "#8a63d2"], rar: ["RAR", "#8a63d2"], "7z": ["7Z", "#8a63d2"], gz: ["GZ", "#8a63d2"],
+		png: ["PNG", "#139fb5"], jpg: ["JPG", "#139fb5"], jpeg: ["JPG", "#139fb5"], gif: ["GIF", "#139fb5"], webp: ["IMG", "#139fb5"], svg: ["SVG", "#139fb5"],
+		mp4: ["MP4", "#d94f8f"], mov: ["MOV", "#d94f8f"], webm: ["VID", "#d94f8f"],
+		mp3: ["MP3", "#a259d9"], wav: ["WAV", "#a259d9"],
+		dwg: ["DWG", "#5f6b7a"], dxf: ["DXF", "#5f6b7a"],
+	};
+	const extOf = (name) => {
+		const n = String(name || "").split("?")[0];
+		return n.includes(".") ? n.split(".").pop().toLowerCase() : "";
+	};
+	function fmtSize(bytes) {
+		let b = Number(bytes) || 0;
+		if (!b) return "";
+		const units = ["B", "KB", "MB", "GB"];
+		let i = 0;
+		while (b >= 1024 && i < units.length - 1) {
+			b /= 1024;
+			i++;
+		}
+		return `${b.toFixed(i ? 1 : 0)} ${units[i]}`;
+	}
+	function fileBadge(ext) {
+		const t = FILE_TYPES[ext] || [(ext || "FILE").slice(0, 4).toUpperCase(), "#5f6b7a"];
+		return `<span class="pc-file-icon" style="background:${t[1]}">${esc(t[0])}</span>`;
+	}
+	function serverError(e) {
+		try {
+			const r = typeof e === "string" ? JSON.parse(e) : e;
+			if (r && r._server_messages) {
+				const msgs = JSON.parse(r._server_messages).map((m) => {
+					try {
+						return JSON.parse(m).message;
+					} catch (x) {
+						return m;
+					}
+				});
+				return $("<div>").html(msgs.join(" ")).text();
+			}
+			if (r && r.exception) return String(r.exception).split(":").slice(1).join(":").trim() || r.exception;
+		} catch (x) {
+			// ignore
+		}
+		return __("Upload failed");
+	}
+	// Uploads one file to Frappe (private, Home/Attachments) with progress
+	function uploadFile(file, onProgress) {
+		return new Promise((resolve, reject) => {
+			const xhr = new XMLHttpRequest();
+			xhr.open("POST", "/api/method/upload_file", true);
+			xhr.setRequestHeader("Accept", "application/json");
+			xhr.setRequestHeader("X-Frappe-CSRF-Token", frappe.csrf_token);
+			xhr.upload.onprogress = (e) => e.lengthComputable && onProgress && onProgress(e.loaded / e.total);
+			xhr.onload = () => {
+				let r = null;
+				try {
+					r = JSON.parse(xhr.responseText);
+				} catch (x) {
+					// ignore
+				}
+				if (xhr.status === 200 && r && r.message && r.message.file_url) resolve(r.message);
+				else if (xhr.status === 413) reject(__("File is too large"));
+				else reject(serverError(r || xhr.responseText));
+			};
+			xhr.onerror = () => reject(__("Network error while uploading"));
+			const fd = new FormData();
+			fd.append("file", file, file.name);
+			fd.append("is_private", 1);
+			fd.append("folder", "Home/Attachments");
+			xhr.send(fd);
+		});
 	}
 
 	PC.call = function (method, args = {}) {
@@ -125,6 +230,37 @@ frappe.provide("project_chat");
 			window.addEventListener("focus", this._onFocus);
 			document.addEventListener("visibilitychange", this._onFocus);
 			this._poll = setInterval(() => this.poll(), 10000);
+			this.bindDragDrop();
+		}
+
+		bindDragDrop() {
+			const hasFiles = (e) => {
+				const dt = e.originalEvent && e.originalEvent.dataTransfer;
+				return dt && Array.from(dt.types || []).includes("Files");
+			};
+			let depth = 0;
+			this.$el.on("dragenter", (e) => {
+				if (!this.can_send || !hasFiles(e)) return;
+				e.preventDefault();
+				depth++;
+				this.$el.addClass("pc-dragging");
+			});
+			this.$el.on("dragover", (e) => {
+				if (!this.can_send || !hasFiles(e)) return;
+				e.preventDefault();
+			});
+			this.$el.on("dragleave", (e) => {
+				if (!this.can_send || !hasFiles(e)) return;
+				depth = Math.max(0, depth - 1);
+				if (!depth) this.$el.removeClass("pc-dragging");
+			});
+			this.$el.on("drop", (e) => {
+				if (!this.can_send || !hasFiles(e)) return;
+				e.preventDefault();
+				depth = 0;
+				this.$el.removeClass("pc-dragging");
+				this.sendFiles(e.originalEvent.dataTransfer.files);
+			});
 		}
 
 		reset() {
@@ -135,6 +271,9 @@ frappe.provide("project_chat");
 			this.reads = {};
 			this.typing = {};
 			this.can_send = false;
+			this.mention = null;
+			this.is_admin = false;
+			this.is_member = false;
 			this.has_more = false;
 			this.loading = false;
 			this.first_unread = null;
@@ -199,6 +338,8 @@ frappe.provide("project_chat");
 			this.members = res.members || [];
 			this.reads = res.reads || {};
 			this.can_send = !!res.can_send;
+			this.is_admin = !!res.is_admin;
+			this.is_member = !!res.is_member;
 			this.has_more = !!res.has_more;
 			this.messages = res.messages || [];
 
@@ -238,6 +379,7 @@ frappe.provide("project_chat");
 					<div class="pc-head-text">
 						<div class="pc-head-title" title="${esc(title)}">${esc(title)}</div>
 						<div class="pc-head-sub">
+							${this.is_admin && !this.is_member ? `<span class="pc-tag pc-tag-admin">${__("Admin")}</span>` : ""}
 							${p.status ? `<span class="pc-status ${statusCls}">${esc(__(p.status))}</span>` : ""}
 							<span>${n} ${n === 1 ? __("member") : __("members")}</span>
 							${p.percent_complete != null ? `<span class="pc-dot-sep">${Math.round(p.percent_complete)}% ${__("complete")}</span>` : ""}
@@ -259,11 +401,15 @@ frappe.provide("project_chat");
 				${
 					this.can_send
 						? `<div class="pc-composer">
-								<button class="pc-icon-btn pc-attach" title="${__("Attach a file")}">${ICON.attach}</button>
+								<button class="pc-icon-btn pc-attach" title="${__("Attach files (PDF, Excel, Word, images…)")}">${ICON.attach}</button>
+								<input type="file" class="pc-file-input" multiple hidden>
+								<button class="pc-icon-btn pc-at" title="${__("Mention someone (@)")}">@</button>
+								<div class="pc-mention-pop"></div>
 								<textarea class="pc-input" rows="1" placeholder="${__("Type a message…")}"></textarea>
 								<button class="pc-send" title="${__("Send")}" disabled>${ICON.send}</button>
 						   </div>
-						   <div class="pc-hint">${__("Enter to send · Shift + Enter for a new line")}</div>`
+						   <div class="pc-hint">${__("Enter to send · Shift + Enter for a new line · Drag & drop or paste files")}</div>
+						   <div class="pc-drop-overlay">${ICON.upload}<span>${__("Drop files to send")}</span></div>`
 						: `<div class="pc-readonly">${ICON.lock}<span>${__("View only: you are not a member of this project, so you can read but not send messages.")}</span></div>`
 				}
 			`);
@@ -301,14 +447,52 @@ frappe.provide("project_chat");
 
 			if (!this.can_send) return;
 			this.$input.on("input", () => this.onInput());
+			this.$input.on("click", () => this.checkMention());
+			this.$input.on("blur", () => setTimeout(() => this.closeMentions(), 150));
+			this.$el.find(".pc-at").on("click", () => this.startMention());
+			this.$el.find(".pc-mention-pop").on("mousedown", ".pc-mention-item", (e) => {
+				e.preventDefault();
+				this.pickMention(+$(e.currentTarget).attr("data-i"));
+			});
 			this.$input.on("keydown", (e) => {
+				if (this.mention) {
+					const n = this.mention.items.length;
+					if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+						e.preventDefault();
+						this.mention.index = (this.mention.index + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+						this.renderMentions();
+						return;
+					}
+					if (e.key === "Enter" || e.key === "Tab") {
+						e.preventDefault();
+						this.pickMention(this.mention.index);
+						return;
+					}
+					if (e.key === "Escape") {
+						e.preventDefault();
+						this.closeMentions();
+						return;
+					}
+				}
 				if (e.key === "Enter" && !e.shiftKey && !e.originalEvent.isComposing) {
 					e.preventDefault();
 					this.send();
 				}
 			});
 			this.$send.on("click", () => this.send());
-			this.$el.find(".pc-attach").on("click", () => this.attach());
+			const $file = this.$el.find(".pc-file-input");
+			this.$el.find(".pc-attach").on("click", () => $file.trigger("click"));
+			$file.on("change", () => {
+				this.sendFiles($file[0].files);
+				$file.val("");
+			});
+			this.$input.on("paste", (e) => {
+				const cd = e.originalEvent && e.originalEvent.clipboardData;
+				if (cd && cd.files && cd.files.length) {
+					e.preventDefault();
+					this.sendFiles(cd.files);
+				}
+			});
 			if (!this.embedded) setTimeout(() => this.$input && this.$input.trigger("focus"), 60);
 		}
 
@@ -368,28 +552,175 @@ frappe.provide("project_chat");
 			const member = this.members.find((x) => x.user === m.sender);
 			const name = m.sender_name || (member && member.full_name) || m.sender;
 
-			let att = "";
-			if (m.attachment) {
-				const url = esc(m.attachment);
-				const fname = m.attachment_name || String(m.attachment).split("/").pop();
-				att = m.is_image
-					? `<a class="pc-img" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(fname)}"></a>`
-					: `<a class="pc-file" href="${url}" target="_blank" rel="noopener">${ICON.file}<span>${esc(fname)}</span></a>`;
-			}
-
-			const cls = ["pc-row", mine ? "mine" : "", grouped ? "grouped" : "", m.failed ? "failed" : ""].join(" ");
+			const att = this.attachmentHtml(m, mine);
+			const cls = [
+				"pc-row",
+				mine ? "mine" : "",
+				grouped ? "grouped" : "",
+				m.failed ? "failed" : "",
+				!mine && this.mentionsMe(m) ? "pc-mentioned" : "",
+			].join(" ");
 			return `
 				<div class="${cls}" data-name="${esc(m.name)}">
 					${mine ? "" : `<div class="pc-av-slot">${grouped ? "" : avatar(name, member && member.image, "sm")}</div>`}
-					${mine && !m.pending && !m.failed ? `<button class="pc-del" title="${__("Delete for everyone")}">${ICON.trash}</button>` : ""}
+					${(mine || this.is_admin) && !m.pending && !m.failed ? `<button class="pc-del" title="${__("Delete for everyone")}">${ICON.trash}</button>` : ""}
 					${m.failed ? `<button class="pc-retry" title="${__("Not sent — click to retry")}">${ICON.alert}</button>` : ""}
 					<div class="pc-bubble" title="${esc(fullStamp(d))}">
 						${!mine && !grouped ? `<div class="pc-sender" style="color:${colorFor(name)}">${esc(name)}</div>` : ""}
 						${att}
-						${m.message ? `<div class="pc-text">${fmtText(m.message)}</div>` : ""}
+						${m.message ? `<div class="pc-text">${fmtText(m.message, this.mentionLabels(m))}</div>` : ""}
 						<div class="pc-meta"><span>${esc(timeStr(d))}</span>${mine ? this.ticks(m) : ""}</div>
 					</div>
 				</div>`;
+		}
+
+		// ---------------------------------------------------------- mentions
+		mentionsMe(m) {
+			const ids = m.mentions || [];
+			if (m.sender === ME() || !ids.length) return false;
+			return ids.includes(ME()) || (ids.includes(ALL) && this.is_member);
+		}
+
+		mentionLabels(m) {
+			const out = [];
+			(m.mentions || []).forEach((u) => {
+				if (u === ALL) {
+					out.push({ label: "@all", me: m.sender !== ME() && this.is_member });
+				} else {
+					const mem = this.members.find((x) => x.user === u);
+					if (mem) out.push({ label: "@" + mem.full_name, me: u === ME() });
+				}
+			});
+			return out;
+		}
+
+		mentionCandidates(q) {
+			q = String(q || "").toLowerCase();
+			const list = this.members
+				.filter((m) => m.user !== ME())
+				.map((m) => ({ user: m.user, label: m.full_name, sub: m.user, image: m.image }));
+			if (list.length > 1) list.unshift({ user: ALL, label: "all", sub: __("Notify everyone in this project"), all: true });
+			return list
+				.filter((x) => !q || x.label.toLowerCase().includes(q) || String(x.sub).toLowerCase().includes(q))
+				.slice(0, 8);
+		}
+
+		checkMention() {
+			const el = this.$input && this.$input[0];
+			if (!el) return;
+			const pos = el.selectionStart;
+			const before = el.value.slice(0, pos);
+			const match = before.match(/(^|\s)@([^\s@]{0,30})$/);
+			if (!match) return this.closeMentions();
+			const items = this.mentionCandidates(match[2]);
+			if (!items.length) return this.closeMentions();
+			const keep = this.mention && this.mention.index < items.length ? this.mention.index : 0;
+			this.mention = { start: pos - match[2].length - 1, end: pos, items, index: keep };
+			this.renderMentions();
+		}
+
+		renderMentions() {
+			const s = this.mention;
+			const $p = this.$el.find(".pc-mention-pop");
+			if (!s) return;
+			$p.html(
+				`<div class="pc-mention-head">${__("Mention someone")}</div>` +
+					s.items
+						.map(
+							(it, i) => `
+						<div class="pc-mention-item${i === s.index ? " active" : ""}" data-i="${i}">
+							${it.all ? `<span class="pc-av pc-av-sm pc-av-all">@</span>` : avatar(it.label, it.image, "sm")}
+							<div class="pc-mention-text">
+								<div class="pc-mention-name">${it.all ? "@all" : esc(it.label)}</div>
+								<div class="pc-mention-sub">${esc(it.sub)}</div>
+							</div>
+						</div>`
+						)
+						.join("")
+			).addClass("show");
+			const $active = $p.find(".pc-mention-item.active")[0];
+			if ($active && $active.scrollIntoView) $active.scrollIntoView({ block: "nearest" });
+		}
+
+		closeMentions() {
+			this.mention = null;
+			this.$el.find(".pc-mention-pop").removeClass("show").empty();
+		}
+
+		pickMention(i) {
+			const s = this.mention;
+			const el = this.$input && this.$input[0];
+			if (!s || !el || !s.items[i]) return;
+			const it = s.items[i];
+			const insert = "@" + (it.all ? "all" : it.label) + " ";
+			el.value = el.value.slice(0, s.start) + insert + el.value.slice(s.end);
+			const caret = s.start + insert.length;
+			el.setSelectionRange(caret, caret);
+			this.closeMentions();
+			this.autosize();
+			this.updateSend();
+			el.focus();
+		}
+
+		startMention() {
+			const el = this.$input && this.$input[0];
+			if (!el) return;
+			const pos = el.selectionStart || el.value.length;
+			const needsSpace = pos > 0 && !/\s/.test(el.value[pos - 1]);
+			const insert = (needsSpace ? " " : "") + "@";
+			el.value = el.value.slice(0, pos) + insert + el.value.slice(pos);
+			el.setSelectionRange(pos + insert.length, pos + insert.length);
+			el.focus();
+			this.checkMention();
+		}
+
+		collectMentions(text) {
+			const out = [];
+			this.members.forEach((m) => {
+				if (m.user !== ME() && text.includes("@" + m.full_name) && !out.includes(m.user)) out.push(m.user);
+			});
+			if (/(^|\s)@all(\s|$|[.,!?])/i.test(text)) out.unshift(ALL);
+			return out;
+		}
+
+		attachmentHtml(m) {
+			if (!m.attachment && !m.uploading && !m.attachment_name) return "";
+			const fname = m.attachment_name || String(m.attachment || "").split("/").pop();
+			const ext = extOf(fname);
+			const url = esc(m.attachment || "");
+			const pct = Math.round((m.progress || 0) * 100);
+
+			// still uploading
+			if (m.uploading) {
+				if (m.preview) {
+					return `<div class="pc-img pc-uploading"><img src="${esc(m.preview)}" alt="">
+						<span class="pc-img-progress"><span class="pc-progress"><span style="width:${pct}%"></span></span></span></div>`;
+				}
+				return `<div class="pc-file pc-uploading">${fileBadge(ext)}
+					<span class="pc-file-info"><span class="pc-file-name">${esc(fname)}</span>
+					<span class="pc-progress"><span style="width:${pct}%"></span></span></span></div>`;
+			}
+			if (!m.attachment) {
+				// failed upload
+				return `<div class="pc-file">${fileBadge(ext)}<span class="pc-file-info"><span class="pc-file-name">${esc(fname)}</span>
+					<span class="pc-file-size">${esc(m.error || __("Upload failed"))}</span></span></div>`;
+			}
+
+			if (m.is_image || IMG_EXT_RE.test(ext)) {
+				return `<a class="pc-img" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${esc(fname)}" loading="lazy"></a>`;
+			}
+			if (VIDEO_EXT_RE.test(ext)) {
+				return `<video class="pc-video" src="${url}" controls preload="metadata"></video>`;
+			}
+			if (AUDIO_EXT_RE.test(ext)) {
+				return `<audio class="pc-audio" src="${url}" controls preload="metadata"></audio>`;
+			}
+			const meta = [fmtSize(m.attachment_size), ext.toUpperCase()].filter(Boolean).join(" · ");
+			return `<a class="pc-file" href="${url}" target="_blank" rel="noopener" title="${esc(__("Open {0}", [fname]))}">
+					${fileBadge(ext)}
+					<span class="pc-file-info"><span class="pc-file-name">${esc(fname)}</span><span class="pc-file-size">${esc(meta)}</span></span>
+					<span class="pc-file-dl">${ICON.download}</span>
+				</a>`;
 		}
 
 		ticks(m) {
@@ -484,6 +815,7 @@ frappe.provide("project_chat");
 		onInput() {
 			this.autosize();
 			this.updateSend();
+			this.checkMention();
 			const now = Date.now();
 			if ((this.$input.val() || "").trim() && now - (this._lastTyping || 0) > 3000) {
 				this._lastTyping = now;
@@ -494,6 +826,7 @@ frappe.provide("project_chat");
 		send() {
 			const text = (this.$input.val() || "").trim();
 			if (!text || !this.can_send) return;
+			this.closeMentions();
 			this.$input.val("");
 			this.autosize();
 			this.updateSend();
@@ -501,53 +834,111 @@ frappe.provide("project_chat");
 			this.postMessage({ message: text });
 		}
 
-		attach() {
-			const project = this.project;
-			new frappe.ui.FileUploader({
-				allow_multiple: false,
-				make_attachments_public: false,
-				on_success: (file) => {
-					if (this.project !== project || !file) return;
-					const text = (this.$input.val() || "").trim();
-					this.$input.val("");
-					this.autosize();
-					this.updateSend();
-					this.postMessage({ message: text, attachment: file.file_url, attachment_name: file.file_name });
-				},
-			});
+		// Any file type: PDF, Excel, Word, images, video, zip… (several at once)
+		sendFiles(fileList) {
+			const files = Array.from(fileList || []).filter(Boolean);
+			if (!files.length || !this.can_send) return;
+			const text = (this.$input && this.$input.val() || "").trim();
+			if (this.$input) {
+				this.$input.val("");
+				this.autosize();
+				this.updateSend();
+			}
+			files.forEach((file, i) => this.uploadAndSend(file, i === 0 ? text : ""));
 		}
 
-		async postMessage({ message = "", attachment = null, attachment_name = null }) {
-			const project = this.project;
+		async uploadAndSend(file, text = "") {
+			const isImage = /^image\//.test(file.type || "") || IMG_EXT_RE.test(extOf(file.name));
+			const tmp = this.addTemp({
+				message: text,
+				attachment_name: file.name,
+				attachment_size: file.size,
+				is_image: isImage,
+				uploading: true,
+				progress: 0,
+				preview: isImage && window.URL ? URL.createObjectURL(file) : null,
+				_file: file,
+			});
+			const project = tmp.project;
+			try {
+				const uploaded = await uploadFile(file, (p) => {
+					tmp.progress = p;
+					this.updateProgress(tmp);
+				});
+				tmp.uploading = false;
+				tmp.attachment = uploaded.file_url;
+				await this.sendTemp(tmp, { message: text, attachment: uploaded.file_url });
+			} catch (e) {
+				tmp.uploading = false;
+				tmp.pending = false;
+				tmp.failed = true;
+				tmp.error = typeof e === "string" ? e : __("Upload failed");
+				if (this.project === project) this.renderMessages();
+				frappe.show_alert({ message: `${esc(file.name)}: ${esc(tmp.error)}`, indicator: "red" }, 7);
+			}
+		}
+
+		updateProgress(tmp) {
+			if (!this.$msgs) return;
+			this.$msgs
+				.find(`.pc-row[data-name="${tmp.name}"] .pc-progress > span`)
+				.css("width", `${Math.round((tmp.progress || 0) * 100)}%`);
+		}
+
+		addTemp(fields) {
 			const client_id = `c${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
-			const tmp = {
-				name: client_id,
-				client_id,
-				pending: true,
-				project,
-				sender: ME(),
-				sender_name: frappe.session.user_fullname || ME(),
-				message,
-				attachment,
-				attachment_name,
-				is_image: !!attachment && /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(attachment),
-				message_type: "Text",
-				creation: null,
-				_date: new Date(),
-			};
+			const tmp = Object.assign(
+				{
+					name: client_id,
+					client_id,
+					pending: true,
+					project: this.project,
+					sender: ME(),
+					sender_name: frappe.session.user_fullname || ME(),
+					message: "",
+					attachment: null,
+					attachment_name: null,
+					is_image: false,
+					message_type: "Text",
+					creation: null,
+					_date: new Date(),
+				},
+				fields
+			);
+			if (!tmp.mentions) tmp.mentions = this.collectMentions(tmp.message || "");
 			this.messages.push(tmp);
 			this.first_unread = null;
 			this.renderMessages();
 			this.scrollBottom();
+			return tmp;
+		}
 
+		async sendTemp(tmp, { message = "", attachment = null }) {
+			const project = tmp.project;
 			try {
-				const saved = await PC.call("send_message", { project, message, attachment, client_id });
-				if (saved) this.replaceTemp(client_id, saved);
+				const saved = await PC.call("send_message", {
+					project,
+					message,
+					attachment,
+					client_id: tmp.client_id,
+					mentions: JSON.stringify(tmp.mentions || []),
+				});
+				if (saved) this.replaceTemp(tmp.client_id, saved);
 			} catch (e) {
 				tmp.pending = false;
 				tmp.failed = true;
 				if (this.project === project) this.renderMessages();
 			}
+		}
+
+		postMessage({ message = "", attachment = null, attachment_name = null }) {
+			const tmp = this.addTemp({
+				message,
+				attachment,
+				attachment_name,
+				is_image: !!attachment && IMG_EXT_RE.test(extOf(attachment)),
+			});
+			return this.sendTemp(tmp, { message, attachment });
 		}
 
 		replaceTemp(client_id, msg) {
@@ -569,7 +960,11 @@ frappe.provide("project_chat");
 			const m = this.messages.find((x) => x.name === name && x.failed);
 			if (!m) return;
 			this.messages = this.messages.filter((x) => x !== m);
-			this.postMessage({ message: m.message, attachment: m.attachment, attachment_name: m.attachment_name });
+			if (m._file && !m.attachment) {
+				this.uploadAndSend(m._file, m.message); // upload failed -> upload again
+			} else {
+				this.postMessage({ message: m.message, attachment: m.attachment, attachment_name: m.attachment_name });
+			}
 		}
 
 		deleteMessage(name) {
@@ -750,12 +1145,11 @@ frappe.provide("project_chat");
 
 		clearUnread(project) {
 			const c = this.convs.find((x) => x.name === project);
-			if (c && c.unread) {
+			if (c) {
 				c.unread = 0;
-				this.renderList();
-			} else {
-				this.renderList();
+				c.mentions = 0;
 			}
+			this.renderList();
 		}
 
 		preview(c) {
@@ -802,11 +1196,18 @@ frappe.provide("project_chat");
 							<div class="pc-conv-body">
 								<div class="pc-conv-top">
 									<span class="pc-conv-name" title="${esc(title)}">${esc(title)}</span>
-									${c.member === false ? `<span class="pc-tag">${__("View only")}</span>` : ""}
+									${
+										c.member === false
+											? c.can_send
+												? `<span class="pc-tag pc-tag-admin">${__("Admin")}</span>`
+												: `<span class="pc-tag">${__("View only")}</span>`
+											: ""
+									}
 									<span class="pc-conv-time${c.unread ? " unread" : ""}">${esc(t)}</span>
 								</div>
 								<div class="pc-conv-bottom">
 									<span class="pc-conv-preview">${this.preview(c)}</span>
+									${c.mentions ? `<span class="pc-badge pc-badge-at" title="${__("You were mentioned")}">@</span>` : ""}
 									${c.unread ? `<span class="pc-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
 								</div>
 							</div>
@@ -829,7 +1230,10 @@ frappe.provide("project_chat");
 				c.activity = data.creation;
 				c._typing_until = 0;
 				const viewing = this.active === data.project && this.view.isVisible() && this.view.nearBottom();
-				if (data.sender !== ME() && data.message_type !== "System" && !viewing) c.unread = (c.unread || 0) + 1;
+				if (data.sender !== ME() && data.message_type !== "System" && !viewing && c.member !== false) {
+					c.unread = (c.unread || 0) + 1;
+					if (mentionsMe(data)) c.mentions = (c.mentions || 0) + 1;
+				}
 				this.convs.sort((a, b) => String(b.activity).localeCompare(String(a.activity)));
 				this.renderList();
 			} else if (event === "pc_typing") {
@@ -838,6 +1242,7 @@ frappe.provide("project_chat");
 				setTimeout(() => this.renderList(), 4600);
 			} else if (event === "pc_read" && data.user === ME()) {
 				c.unread = 0;
+				c.mentions = 0;
 				this.renderList();
 			} else if (event === "pc_deleted") {
 				clearTimeout(this._reloadTimer);
@@ -864,6 +1269,8 @@ frappe.provide("project_chat");
 
 	function notify(m) {
 		if (!m || m.sender === ME() || m.message_type === "System") return;
+		// Admins receive every project's messages live, but popups only for their own projects
+		if (Array.isArray(m.members) && !m.members.includes(ME())) return;
 		const boot = (frappe.boot && frappe.boot.project_chat) || {};
 		if (boot.notify === 0) return;
 		const showing = [...PC.views].some((v) => v.project === m.project && v.isVisible());
@@ -871,10 +1278,18 @@ frappe.provide("project_chat");
 
 		const where = m.project_name || m.project;
 		const text = m.message ? m.message.slice(0, 120) : m.is_image ? "📷 " + __("Photo") : "📎 " + __("Attachment");
+		const mentioned = mentionsMe(m);
+		const heading = mentioned
+			? __("{0} mentioned you", [m.sender_name])
+			: m.sender_name;
 
 		if (document.hidden && "Notification" in window && Notification.permission === "granted") {
 			try {
-				const n = new Notification(`${m.sender_name} · ${where}`, { body: text, tag: "pc-" + m.project });
+				const n = new Notification(`${mentioned ? "@ " : ""}${heading} · ${where}`, {
+					body: text,
+					tag: "pc-" + m.project,
+					requireInteraction: mentioned,
+				});
 				n.onclick = () => {
 					window.focus();
 					frappe.set_route("project-chat", m.project);
@@ -888,10 +1303,10 @@ frappe.provide("project_chat");
 
 		const $alert = frappe.show_alert(
 			{
-				message: `<div class="pc-toast"><div><b>${esc(m.sender_name)}</b> <span class="text-muted">· ${esc(where)}</span></div><div class="pc-toast-text">${esc(text)}</div></div>`,
-				indicator: "blue",
+				message: `<div class="pc-toast">${mentioned ? `<span class="pc-toast-at">@</span>` : ""}<div><div><b>${esc(heading)}</b> <span class="text-muted">· ${esc(where)}</span></div><div class="pc-toast-text">${esc(text)}</div></div></div>`,
+				indicator: mentioned ? "orange" : "blue",
 			},
-			6
+			mentioned ? 12 : 6
 		);
 		if ($alert && $alert.on) {
 			$alert.css("cursor", "pointer").on("click", () => frappe.set_route("project-chat", m.project));

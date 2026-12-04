@@ -9,11 +9,21 @@ Private projects, private tasks and a real-time chat room for every project.
 | **Project** | Users in the project's **Users** table, plus the project creator |
 | **Task** | Only the users it is **assigned** to, plus the task creator |
 | **Project chat** | Only the users in the project's **Users** table. Nobody else even sees the Chat tab. |
-| **Everything** (all projects, tasks **and all chats**) | **Administrator** |
+| **Everything**: all projects, tasks and **all chats**, can **send in any chat** and delete any message | **Administrator** and every **System Manager** (marked "Admin" in chats they are not a member of) |
 | All projects & tasks (not chats) | "Full Access Roles" in Project Chat Settings (default: System Manager, Projects Manager). Clear that field if only Administrator should see everything. |
 
 * Assign a **Project** or a **Task** to someone and they are **added to the Project automatically**.
-* Administrator sees every project's chat on `/app/project-chat` (marked "View only").
+* **@mentions** like WhatsApp: type `@` (or click the **@** button) to pick a project member, or `@all`
+  for everyone. The mentioned person sees the message highlighted, gets a popup, an **@** badge on the chat
+  and an entry in the ERPNext notification bell (and an email, if their Notification Settings allow it).
+* **Attachments of any type**: PDF, Excel (xls/xlsx/csv), Word, PowerPoint, images (jpg/png/…),
+  video, audio, zip and more. You can send several at once, drag & drop them onto the chat or paste them,
+  and you see an upload progress bar. Files are stored as **private** files, so only people who can open the
+  project can download them.
+  * Max file size comes from Frappe (`max_file_size`). To raise it to 50 MB, run
+    `bench --site yoursite.com set-config max_file_size 52428800`
+  * If **System Settings → Allowed File Extensions** is filled in, only those types can be uploaded.
+    Leave it empty to allow all types.
 * Live chat, with no page refresh: time stamps, date separators, read receipts (✓ / ✓✓),
   "is typing…", unread badges, file and image sharing, delete own message,
   popup and desktop notifications, dark mode, mobile layout.

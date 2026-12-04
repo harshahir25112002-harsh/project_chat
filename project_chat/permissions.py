@@ -46,16 +46,27 @@ def get_full_access_roles():
 	return {r.strip() for r in raw.splitlines() if r.strip()}
 
 
-def has_full_access(user=None):
+# Admins: see every project, task and chat, can send in any chat and delete any message
+CHAT_ADMIN_ROLES = {"System Manager"}
+
+
+def is_chat_admin(user=None):
 	user = user or frappe.session.user
 	if user == "Administrator":
+		return True
+	return bool(CHAT_ADMIN_ROLES & set(frappe.get_roles(user)))
+
+
+def has_full_access(user=None):
+	user = user or frappe.session.user
+	if is_chat_admin(user):
 		return True
 	return bool(get_full_access_roles() & set(frappe.get_roles(user)))
 
 
 def can_read_all_chats(user=None):
 	user = user or frappe.session.user
-	if user == "Administrator":
+	if is_chat_admin(user):
 		return True
 	return has_full_access(user) and cint(get_settings().get("full_access_can_read_chat"))
 
