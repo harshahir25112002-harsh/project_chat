@@ -2,7 +2,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, get_fullname
+from frappe.utils import cint, get_datetime, get_fullname, now_datetime, time_diff_in_seconds
 
 from project_chat.permissions import (
 	CHAT_ADMIN_ROLES,
@@ -193,6 +193,50 @@ def post_system_message(project, text):
 		}
 	).insert(ignore_permissions=True)
 	_broadcast_message(doc, project)
+
+
+def _join_names(names):
+	return names[0] if len(names) < 2 else ", ".join(names[:-1]) + " & " + names[-1]
+
+
+def _split_names(text):
+	return [n.strip() for n in text.replace(" & ", ", ").split(", ") if n.strip()]
+
+
+def post_assignment_note(project, subject, fullname):
+	"""'📌 Task “X” assigned to Harsh'. If the newest message in the chat is the same note
+	for the same task (less than 10 minutes old), add the name to it instead of a new line:
+	'📌 Task “X” assigned to Harsh & Roshni Sompura'."""
+	if not project or not frappe.db.exists("Project", project):
+		return
+	prefix = _("📌 Task “{0}” assigned to").format(subject) + " "
+	last = frappe.get_all(
+		"Project Chat Message",
+		filters={"project": project},
+		fields=["name", "message", "message_type", "creation"],
+		order_by="creation desc",
+		limit=1,
+	)
+	if last:
+		last = last[0]
+		text = last.message or ""
+		if (
+			last.message_type == "System"
+			and text.startswith(prefix)
+			and time_diff_in_seconds(now_datetime(), last.creation) < 600
+		):
+			names = _split_names(text[len(prefix) :])
+			if fullname in names:
+				return
+			names.append(fullname)
+			frappe.db.set_value(
+				"Project Chat Message", last.name, "message", prefix + _join_names(names), update_modified=False
+			)
+			doc = frappe.get_doc("Project Chat Message", last.name)
+			data = serialize(doc, frappe.db.get_value("Project", project, "project_name"))
+			broadcast("pc_updated", data, set(member_ids(project)) | set(chat_admin_ids()))
+			return
+	post_system_message(project, prefix + fullname)
 
 
 def _get_reads(project):

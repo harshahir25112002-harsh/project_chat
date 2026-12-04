@@ -88,12 +88,9 @@ def todo_on_update(doc, method=None):
 	):
 		add_user_to_project(task.project, doc.allocated_to)
 
-	from project_chat.api import post_system_message
+	from project_chat.api import post_assignment_note
 
-	post_system_message(
-		task.project,
-		_("📌 Task “{0}” assigned to {1}").format(task.subject, get_fullname(doc.allocated_to)),
-	)
+	post_assignment_note(task.project, task.subject, get_fullname(doc.allocated_to))
 
 
 # ---------------------------------------------------------------------------

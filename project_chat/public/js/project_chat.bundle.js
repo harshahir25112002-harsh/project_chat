@@ -1130,7 +1130,14 @@ frappe.provide("project_chat");
 		onEvent(event, data) {
 			if (!this.project || !data || data.project !== this.project || !this.$msgs) return;
 			if (event === "pc_message") this.onMessage(data);
-			else if (event === "pc_deleted") {
+			else if (event === "pc_updated") {
+				const i = this.messages.findIndex((m) => m.name === data.name);
+				if (i < 0) return this.onMessage(data);
+				this.messages[i] = Object.assign({}, this.messages[i], data);
+				const stick = this.nearBottom();
+				this.renderMessages();
+				if (stick) this.scrollBottom();
+			} else if (event === "pc_deleted") {
 				this.messages = this.messages.filter((m) => m.name !== data.name);
 				this.renderMessages();
 			} else if (event === "pc_read") {
@@ -1347,6 +1354,11 @@ frappe.provide("project_chat");
 				c.unread = 0;
 				c.mentions = 0;
 				this.renderList();
+			} else if (event === "pc_updated") {
+				if (c.last_message && c.last_message.name === data.name) {
+					c.last_message = Object.assign({}, c.last_message, data);
+					this.renderList();
+				}
 			} else if (event === "pc_deleted") {
 				clearTimeout(this._reloadTimer);
 				this._reloadTimer = setTimeout(() => this.loadConvs(), 400);
@@ -1413,7 +1425,7 @@ frappe.provide("project_chat");
 	function bindRealtime() {
 		if (bound || !frappe.realtime || !frappe.realtime.on) return;
 		bound = true;
-		["pc_message", "pc_deleted", "pc_read", "pc_typing", "pc_members"].forEach((ev) =>
+		["pc_message", "pc_updated", "pc_deleted", "pc_read", "pc_typing", "pc_members"].forEach((ev) =>
 			frappe.realtime.on(ev, dispatch(ev))
 		);
 	}
