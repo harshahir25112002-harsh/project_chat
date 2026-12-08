@@ -31,6 +31,7 @@ frappe.provide("project_chat");
 		download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>', 16),
 		upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>', 36),
 		external: svg('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>', 14),
+		tasks: svg('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>', 14),
 	};
 
 	// ---------------------------------------------------------------- helpers
@@ -388,10 +389,12 @@ frappe.provide("project_chat");
 					<div class="pc-stack" title="${esc(this.members.map((m) => m.full_name).join(", "))}">${stack}</div>
 					<div class="pc-head-actions">
 						${
+							`<button class="btn btn-default btn-sm pc-open-tasks" title="${__("Open the task list of this project")}">${ICON.tasks}<span>${__("Tasks")}</span><span class="pc-task-count"></span></button>`
+						}
+						${
 							this.embedded
 								? `<button class="btn btn-default btn-sm pc-open-full">${ICON.external}<span>${__("Full screen")}</span></button>`
-								: `<button class="btn btn-default btn-sm pc-open-tasks">${__("Tasks")}</button>
-								   <button class="btn btn-default btn-sm pc-open-project">${ICON.external}<span>${__("Project")}</span></button>`
+								: `<button class="btn btn-default btn-sm pc-open-project">${ICON.external}<span>${__("Project")}</span></button>`
 						}
 					</div>
 				</div>
@@ -421,12 +424,27 @@ frappe.provide("project_chat");
 			this.bindShell();
 		}
 
+		async loadTaskCount(project) {
+			// Count only the tasks this user is allowed to see (frappe.client.get_count respects permissions)
+			try {
+				const n = await frappe.db.count("Task", { filters: { project } });
+				if (this.project === project && this.$el) this.$el.find(".pc-task-count").text(n ? n : "");
+			} catch (e) {
+				// ignore
+			}
+		}
+
 		bindShell() {
 			const project = this.project;
 			this.$el.find(".pc-back").on("click", () => this.on_back && this.on_back());
 			this.$el.find(".pc-open-full").on("click", () => frappe.set_route("project-chat", project));
 			this.$el.find(".pc-open-project").on("click", () => frappe.set_route("Form", "Project", project));
-			this.$el.find(".pc-open-tasks").on("click", () => frappe.set_route("List", "Task", { project }));
+			this.$el.find(".pc-open-tasks").on("click", () => {
+				// Task list of this project only (users still see only the tasks they are allowed to)
+				frappe.route_options = { project };
+				frappe.set_route("List", "Task", "List");
+			});
+			this.loadTaskCount(project);
 			this.$el.find(".pc-stack").on("click", () => this.showMembers());
 			this.$pill.on("click", () => this.scrollBottom(true));
 

@@ -190,3 +190,14 @@ def chat_message_has_permission(doc, ptype=None, user=None, debug=False):
 	if can_read_all_chats(user):
 		return True
 	return is_project_member(doc.get("project"), user)
+
+
+# ---------------------------------------------------------------------------
+# Apps screen / desktop icon: shown to every desk (System) user.
+# What they see inside is still limited to their own projects.
+# ---------------------------------------------------------------------------
+def can_open_app():
+	user = frappe.session.user
+	if user == "Guest":
+		return False
+	return frappe.get_cached_value("User", user, "user_type") == "System User"

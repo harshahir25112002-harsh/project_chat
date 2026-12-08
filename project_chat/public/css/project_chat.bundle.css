@@ -1090,3 +1090,21 @@
 		height: 520px;
 	}
 }
+
+/* Tasks button in the chat header */
+.pc-open-tasks {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.pc-task-count:not(:empty) {
+	min-width: 18px;
+	padding: 0 6px;
+	border-radius: 9px;
+	background: var(--primary, #4f7cff);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 18px;
+	text-align: center;
+}

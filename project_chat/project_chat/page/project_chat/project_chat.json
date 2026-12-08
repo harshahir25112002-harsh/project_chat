@@ -4,7 +4,7 @@
  "docstatus": 0,
  "doctype": "Page",
  "idx": 0,
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Project Chat",
  "name": "project-chat",
@@ -22,6 +22,9 @@
   },
   {
    "role": "Project Chat Admin"
+  },
+  {
+   "role": "All"
   }
  ],
  "script": null,

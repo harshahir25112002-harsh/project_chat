@@ -25,6 +25,7 @@ add_to_apps_screen = [
 		"logo": "/assets/project_chat/images/logo.svg",
 		"title": "Project Chat",
 		"route": "/app/project-chat",
+		"has_permission": "project_chat.permissions.can_open_app",
 	}
 ]
 
