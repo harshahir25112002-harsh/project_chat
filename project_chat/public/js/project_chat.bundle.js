@@ -35,6 +35,21 @@ frappe.provide("project_chat");
 	};
 
 	// ---------------------------------------------------------------- helpers
+	// Open the normal Task LIST view (never Kanban / Gantt / Calendar) filtered to one project.
+	// ERPNext reopens the last view used for Task (e.g. a Kanban board), so make List the
+	// default Task view first, then go to /app/task/view/list?project=...
+	async function openProjectTasks(project) {
+		try {
+			if (frappe.model && frappe.model.user_settings) {
+				await frappe.model.user_settings.save("Task", "last_view", "List");
+			}
+		} catch (e) {
+			// ignore
+		}
+		frappe.route_options = { project };
+		frappe.set_route(["List", "Task", "List"]);
+	}
+
 	const PALETTE = ["#4f7cff", "#e5604f", "#21a36b", "#a259d9", "#e8930c", "#139fb5", "#d94f8f", "#5f6b7a"];
 	const hash = (s) => {
 		let h = 0;
@@ -439,11 +454,7 @@ frappe.provide("project_chat");
 			this.$el.find(".pc-back").on("click", () => this.on_back && this.on_back());
 			this.$el.find(".pc-open-full").on("click", () => frappe.set_route("project-chat", project));
 			this.$el.find(".pc-open-project").on("click", () => frappe.set_route("Form", "Project", project));
-			this.$el.find(".pc-open-tasks").on("click", () => {
-				// Task list of this project only (users still see only the tasks they are allowed to)
-				frappe.route_options = { project };
-				frappe.set_route("List", "Task", "List");
-			});
+			this.$el.find(".pc-open-tasks").on("click", () => openProjectTasks(project));
 			this.loadTaskCount(project);
 			this.$el.find(".pc-stack").on("click", () => this.showMembers());
 			this.$pill.on("click", () => this.scrollBottom(true));
