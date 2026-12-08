@@ -19,6 +19,9 @@
   },
   {
    "role": "System Manager"
+  },
+  {
+   "role": "Project Chat Admin"
   }
  ],
  "script": null,

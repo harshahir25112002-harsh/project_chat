@@ -4,6 +4,7 @@ app_publisher = "Your Company"
 app_description = "Private project & task visibility with real-time project chat for ERPNext"
 app_email = "you@example.com"
 app_license = "mit"
+app_logo_url = "/assets/project_chat/images/logo.svg"
 
 required_apps = ["frappe", "erpnext"]
 
@@ -64,7 +65,9 @@ doc_events = {
 # ---------------------------------------------------------------------------
 # Install / boot
 # ---------------------------------------------------------------------------
+before_install = "project_chat.install.before_install"
 after_install = "project_chat.install.after_install"
+before_migrate = "project_chat.install.before_migrate"
 after_migrate = "project_chat.install.after_migrate"
 
 extend_bootinfo = "project_chat.boot.boot_session"

@@ -2,18 +2,20 @@
 Visibility rules
 ================
 
+Chat Admin  (Administrator + every user with a role listed in
+             Project Chat Settings -> "Admin Roles", default: "Project Chat Admin")
+    Sees every Project, every Task and every project chat,
+    can send in any chat and delete any message.
+
 Project
-    Visible to: users in the project's "Users" table, the project creator,
-    and Full Access roles (Project Chat Settings).
+    Visible to: users in the project's "Users" table, the project creator, Chat Admins.
 
 Task
-    Visible to: users the task is assigned to, the task creator,
-    Full Access roles, and - only if enabled in Project Chat Settings -
-    every member of the task's project.
+    Visible to: users the task is (or was) assigned to, the task creator, Chat Admins,
+    and - only if enabled in Project Chat Settings - every member of the task's project.
 
 Project Chat Message
-    Visible only to members of the project (the "Users" table).
-    Full Access roles can read chats only if enabled in settings.
+    Visible only to members of the project (the "Users" table) and Chat Admins.
 """
 
 import json
@@ -21,11 +23,12 @@ import json
 import frappe
 from frappe.utils import cint
 
+CHAT_ADMIN_ROLE = "Project Chat Admin"
+
 DEFAULT_SETTINGS = frappe._dict(
-	full_access_roles="System Manager\nProjects Manager",
+	admin_roles=[frappe._dict(role=CHAT_ADMIN_ROLE)],
 	members_see_all_tasks=0,
 	auto_add_assignee_to_project=1,
-	full_access_can_read_chat=0,
 	notify_on_new_message=0,
 	bell_for_every_message=1,
 )
@@ -42,34 +45,24 @@ def get_settings():
 		return DEFAULT_SETTINGS
 
 
-def get_full_access_roles():
-	raw = get_settings().get("full_access_roles") or ""
-	return {r.strip() for r in raw.splitlines() if r.strip()}
-
-
-# Admins: see every project, task and chat, can send in any chat and delete any message
-CHAT_ADMIN_ROLES = {"System Manager"}
+def get_admin_roles():
+	"""Roles listed in Project Chat Settings -> Admin Roles."""
+	return {r.role for r in (get_settings().get("admin_roles") or []) if r.get("role")}
 
 
 def is_chat_admin(user=None):
+	"""Administrator, or a user with one of the Admin Roles: sees every project, task and chat,
+	can send in any chat and delete any message."""
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return True
-	return bool(CHAT_ADMIN_ROLES & set(frappe.get_roles(user)))
+	roles = get_admin_roles()
+	return bool(roles and roles & set(frappe.get_roles(user)))
 
 
-def has_full_access(user=None):
-	user = user or frappe.session.user
-	if is_chat_admin(user):
-		return True
-	return bool(get_full_access_roles() & set(frappe.get_roles(user)))
-
-
-def can_read_all_chats(user=None):
-	user = user or frappe.session.user
-	if is_chat_admin(user):
-		return True
-	return has_full_access(user) and cint(get_settings().get("full_access_can_read_chat"))
+# Admins see everything (kept as separate names for readability)
+has_full_access = is_chat_admin
+can_read_all_chats = is_chat_admin
 
 
 def is_project_member(project, user=None):

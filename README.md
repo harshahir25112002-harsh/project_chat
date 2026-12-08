@@ -9,8 +9,7 @@ Private projects, private tasks and a real-time chat room for every project.
 | **Project** | Users in the project's **Users** table, plus the project creator |
 | **Task** | Only the users it is **assigned** to, plus the task creator |
 | **Project chat** | Only the users in the project's **Users** table. Nobody else even sees the Chat tab. |
-| **Everything**: all projects, tasks and **all chats**, can **send in any chat** and delete any message | **Administrator** and every **System Manager** (marked "Admin" in chats they are not a member of) |
-| All projects & tasks (not chats) | "Full Access Roles" in Project Chat Settings (default: System Manager, Projects Manager). Clear that field if only Administrator should see everything. |
+| **Everything**: all projects, tasks and **all chats**, can **send in any chat** and delete any message | **Chat Admins**: Administrator + users with a role listed in Project Chat Settings → **Admin Roles** (default role: **Project Chat Admin**). System Manager alone is NOT an admin. |
 
 * Assign a **Project** or a **Task** to someone and they are **added to the Project automatically**.
 * **@mentions** like WhatsApp: type `@` (or click the **@** button) to pick a project member, or `@all`
@@ -68,16 +67,15 @@ falls back to checking for new messages every 15 seconds.
 ## One-time setup
 
 1. Give every team member the **Projects User** role.
+   Give the people who should see everything the **Project Chat Admin** role.
 2. In **Role Permissions Manager**, make sure that **Projects User** has:
    * **Project**: Level 0 Read (Write if they should edit projects), Level 1 Read
      (added by the installer)
    * **Task**: Read, Write, Create
 3. Remove any old **User Permission** records you made for Project. They are not needed now.
 4. Optional: **Project Chat Settings**:
-   * *Full Access Roles*: who sees everything
    * *Project members can see all tasks of their projects*: off = users see only their own tasks
    * *Auto-add task assignee to the project*: on by default
-   * *Full Access Roles can read project chats*: off = chats are 100% private to members
    * *Also show a pop-up for new chat messages*: off = notifications only in the bell 🔔
 
 ## Daily use

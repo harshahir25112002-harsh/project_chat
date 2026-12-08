@@ -4,73 +4,84 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "visibility_section",
-  "full_access_roles",
-  "members_see_all_tasks",
+  "admin_section",
+  "admin_roles",
+  "sync_section",
   "auto_add_assignee_to_project",
-  "chat_section",
-  "full_access_can_read_chat",
-  "notify_on_new_message",
-  "bell_for_every_message"
+  "sync_members_button",
+  "tasks_section",
+  "members_see_all_tasks",
+  "notifications_section",
+  "bell_for_every_message",
+  "notify_on_new_message"
  ],
  "fields": [
   {
-   "fieldname": "visibility_section",
+   "fieldname": "admin_section",
    "fieldtype": "Section Break",
-   "label": "Project & Task Visibility"
+   "label": "Chat Admins"
   },
   {
-   "default": "System Manager\nProjects Manager",
-   "description": "One role per line. Users with these roles see every Project and Task. Everyone else sees only the projects where they are in the Users table, and only the tasks assigned to them.",
-   "fieldname": "full_access_roles",
-   "fieldtype": "Small Text",
-   "label": "Full Access Roles"
+   "description": "Users with any of these roles are Chat Admins: they see ALL projects, ALL tasks and ALL chats, can write in any chat and delete any message. Everybody else sees only their own projects, tasks and chats. Default: Project Chat Admin. To make someone an admin, give them this role in their User record. (Administrator is always an admin.)",
+   "fieldname": "admin_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Admin Roles",
+   "options": "Project Chat Admin Role"
   },
   {
-   "default": "0",
-   "description": "If unchecked, a user sees only the tasks assigned to them (or created by them).",
-   "fieldname": "members_see_all_tasks",
-   "fieldtype": "Check",
-   "label": "Project members can see all tasks of their projects"
+   "fieldname": "sync_section",
+   "fieldtype": "Section Break",
+   "label": "Project & Task Sync"
   },
   {
    "default": "1",
-   "description": "When a Task is assigned to someone, add them to the Task's Project automatically (so they can see the project and join its chat).",
+   "description": "Keep ON (recommended). When a Task is assigned to someone, they are added to the Task's Project automatically, so they can open the project and its chat. Turn OFF only if you want to add people to projects by hand.",
    "fieldname": "auto_add_assignee_to_project",
    "fieldtype": "Check",
-   "label": "Auto-add task assignee to the project"
+   "label": "Add task assignees to the project automatically"
   },
   {
-   "fieldname": "chat_section",
+   "description": "Goes through all open tasks once and adds every assigned user to the task's project (for tasks assigned before this app was installed).",
+   "fieldname": "sync_members_button",
+   "fieldtype": "Button",
+   "label": "Sync now: add all task assignees to their projects"
+  },
+  {
+   "fieldname": "tasks_section",
    "fieldtype": "Section Break",
-   "label": "Chat"
+   "label": "Task Visibility"
   },
   {
    "default": "0",
-   "description": "Keep unchecked for fully private chats: only the project's members can read them.",
-   "fieldname": "full_access_can_read_chat",
+   "description": "OFF (default): a user sees only the tasks assigned to them or created by them. ON: everyone in a project sees all the tasks of that project.",
+   "fieldname": "members_see_all_tasks",
    "fieldtype": "Check",
-   "label": "Full Access Roles can read project chats (read-only)"
+   "label": "Project members can see all tasks of their project"
   },
   {
-   "default": "0",
-   "description": "Off = new messages appear only in the notification bell. On = also show a small pop-up in the corner while ERPNext is open.",
-   "fieldname": "notify_on_new_message",
-   "fieldtype": "Check",
-   "label": "Also show a pop-up for new chat messages"
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
   },
   {
    "default": "1",
-   "description": "Add every new chat message to the members' notification bell (grouped per project, so you get one entry with the message count). @mentions always go to the bell. Needs the background worker running.",
+   "description": "ON (recommended): every new chat message shows in the notification bell of the project members (one line per project with the message count). OFF: only @mentions show in the bell.",
    "fieldname": "bell_for_every_message",
    "fieldtype": "Check",
-   "label": "Notification bell for every new message"
+   "label": "Show every new message in the notification bell"
+  },
+  {
+   "default": "0",
+   "description": "OFF (default): no pop-up, messages appear only in the notification bell. ON: also show a small pop-up in the corner of the screen for new messages.",
+   "fieldname": "notify_on_new_message",
+   "fieldtype": "Check",
+   "label": "Also show a pop-up for new messages"
   }
  ],
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-04 18:00:00.000000",
+ "modified": "2026-12-08 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Project Chat",
  "name": "Project Chat Settings",
@@ -80,6 +91,12 @@
    "create": 1,
    "read": 1,
    "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Project Chat Admin",
    "write": 1
   }
  ],

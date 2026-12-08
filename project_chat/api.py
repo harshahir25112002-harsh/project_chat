@@ -5,8 +5,8 @@ from frappe import _
 from frappe.utils import cint, get_datetime, get_fullname, now_datetime, time_diff_in_seconds
 
 from project_chat.permissions import (
-	CHAT_ADMIN_ROLES,
 	can_read_all_chats,
+	get_admin_roles,
 	is_chat_admin,
 	is_project_member,
 )
@@ -69,13 +69,16 @@ def member_ids(project):
 
 
 def chat_admin_ids():
-	"""Enabled desk users with an admin role (System Manager) + Administrator."""
+	"""Enabled users with one of the Admin Roles (Project Chat Settings) + Administrator."""
+	roles = list(get_admin_roles())
 	users = set(
 		frappe.get_all(
 			"Has Role",
-			filters={"role": ("in", list(CHAT_ADMIN_ROLES)), "parenttype": "User"},
+			filters={"role": ("in", roles), "parenttype": "User"},
 			pluck="parent",
 		)
+		if roles
+		else []
 	)
 	users.add("Administrator")
 	return frappe.get_all(
@@ -255,7 +258,7 @@ def _get_reads(project):
 @frappe.whitelist()
 def get_conversations():
 	"""Sidebar: every project chat the current user is a member of.
-	Admins (Administrator / System Manager) see every project's chat."""
+	Chat Admins (Administrator + Admin Roles) see every project's chat."""
 	user = frappe.session.user
 	member_of = set(
 		frappe.get_all(
@@ -505,3 +508,45 @@ def project_member_query(doctype, txt, searchfield, start, page_len, filters):
 		""",
 		{"project": project, "txt": f"%{txt or ''}%", "start": cint(start), "page_len": cint(page_len) or 20},
 	)
+
+
+# ---------------------------------------------------------------------------
+# Project Chat Settings -> "Sync now"
+# ---------------------------------------------------------------------------
+@frappe.whitelist(methods=["POST"])
+def sync_all_assignees():
+	"""Add every user with an open Task / Project assignment to that project's Users table."""
+	if not (is_chat_admin() or "System Manager" in frappe.get_roles()):
+		frappe.throw(_("Only Chat Admins can run the sync."), frappe.PermissionError)
+	from project_chat.events import add_users_to_project
+
+	return {"added": _sync_assignees(add_users_to_project)}
+
+
+def _sync_assignees(add_users_to_project):
+	todos = frappe.get_all(
+		"ToDo",
+		filters={"status": "Open", "reference_type": ("in", ["Task", "Project"])},
+		fields=["reference_type", "reference_name", "allocated_to"],
+	)
+	per_project = {}
+	task_projects = {}
+	for t in todos:
+		if not t.allocated_to or not t.reference_name:
+			continue
+		if t.reference_type == "Project":
+			project = t.reference_name
+		else:
+			if t.reference_name not in task_projects:
+				task_projects[t.reference_name] = frappe.db.get_value("Task", t.reference_name, "project")
+			project = task_projects[t.reference_name]
+		if project:
+			per_project.setdefault(project, []).append(t.allocated_to)
+
+	added = 0
+	for project, users in per_project.items():
+		try:
+			added += add_users_to_project(project, users)
+		except Exception:
+			frappe.log_error(title=f"Project Chat: sync failed for {project}")
+	return added

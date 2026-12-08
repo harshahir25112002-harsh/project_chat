@@ -110,9 +110,40 @@ def task_validate(doc, method=None):
 		)
 
 
+def add_users_to_project(project, users):
+	"""Add several users to a project's Users table with one save. Returns how many were added."""
+	if not project or not users or not frappe.db.exists("Project", project):
+		return 0
+	project_doc = frappe.get_doc("Project", project)
+	existing = {r.user for r in project_doc.get("users") or []}
+	new = [
+		u
+		for u in dict.fromkeys(users)
+		if u and u not in existing and frappe.db.get_value("User", u, "enabled")
+	]
+	if not new:
+		return 0
+	for u in new:
+		project_doc.append("users", {"user": u, "welcome_email_sent": 1})
+	project_doc.flags.ignore_permissions = True
+	project_doc.save(ignore_permissions=True)
+	return len(new)
+
+
+def sync_task_assignees(doc):
+	"""Everyone assigned to the task must be in the task's project
+	(also when the project is set or changed after the task was assigned)."""
+	if not doc.get("project") or not cint(get_settings().get("auto_add_assignee_to_project")):
+		return
+	from project_chat.permissions import get_assignees
+
+	add_users_to_project(doc.project, get_assignees(doc))
+
+
 def task_on_update(doc, method=None):
 	if not doc.project:
 		return
+	sync_task_assignees(doc)
 	before = doc.get_doc_before_save()
 	if before and before.status != doc.status and doc.status == "Completed":
 		from project_chat.api import post_system_message
