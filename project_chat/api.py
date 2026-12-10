@@ -380,7 +380,8 @@ def get_conversations():
 			}
 		)
 
-	out.sort(key=lambda c: c["activity"], reverse=True)
+	# Projects with a logo first, then the rest; newest activity first in each group
+	out.sort(key=lambda c: (1 if c["image"] else 0, c["activity"]), reverse=True)
 	return out
 
 

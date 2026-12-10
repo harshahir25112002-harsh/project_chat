@@ -71,6 +71,13 @@ frappe.provide("project_chat");
 		return `<span class="${cls}" style="background:${colorFor(name)}">${esc(initials(name))}</span>`;
 	}
 
+	// Chat list order: projects with a logo first, then the rest; newest activity first in each group
+	function sortConvs(list) {
+		return list.sort(
+			(a, b) => (b.image ? 1 : 0) - (a.image ? 1 : 0) || String(b.activity).localeCompare(String(a.activity))
+		);
+	}
+
 	// Picture auto-fit (like a WhatsApp DP):
 	//  * photos / square logos fill the whole circle
 	//  * wide or tall logos are shown complete on a white circle (nothing cut off)
@@ -1296,7 +1303,7 @@ frappe.provide("project_chat");
 		async loadConvs() {
 			if (!this.convs.length) this.$list.html('<div class="pc-state pc-state-inline"><div class="pc-spinner"></div></div>');
 			try {
-				this.convs = (await PC.call("get_conversations")) || [];
+				this.convs = sortConvs((await PC.call("get_conversations")) || []);
 			} catch (e) {
 				this.convs = [];
 			}
@@ -1411,7 +1418,7 @@ frappe.provide("project_chat");
 					c.unread = (c.unread || 0) + 1;
 					if (mentionsMe(data)) c.mentions = (c.mentions || 0) + 1;
 				}
-				this.convs.sort((a, b) => String(b.activity).localeCompare(String(a.activity)));
+				sortConvs(this.convs);
 				this.renderList();
 			} else if (event === "pc_typing") {
 				c._typing_until = Date.now() + 4500;
@@ -1428,6 +1435,7 @@ frappe.provide("project_chat");
 				}
 			} else if (event === "pc_project_image") {
 				c.image = data.image || null;
+				sortConvs(this.convs);
 				this.renderList();
 			} else if (event === "pc_deleted") {
 				clearTimeout(this._reloadTimer);
