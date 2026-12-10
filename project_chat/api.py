@@ -11,7 +11,8 @@ from project_chat.permissions import (
 	is_project_member,
 )
 
-IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp")
+# Image types a browser can show (.jfif / .pjpeg / .pjp are JPEG files with another name)
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".jfif", ".pjpeg", ".pjp", ".gif", ".webp", ".avif", ".svg", ".bmp", ".ico")
 MAX_MESSAGE_LENGTH = 5000
 MSG_FIELDS = [
 	"name",

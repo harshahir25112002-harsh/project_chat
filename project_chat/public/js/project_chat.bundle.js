@@ -168,7 +168,7 @@ frappe.provide("project_chat");
 	}
 
 	// ------------------------------------------------------------ files
-	const IMG_EXT_RE = /^(png|jpe?g|gif|webp|svg|bmp)$/i;
+	const IMG_EXT_RE = /^(png|jpe?g|jfif|pjpeg|pjp|gif|webp|avif|svg|bmp|ico)$/i;
 	const VIDEO_EXT_RE = /^(mp4|webm|ogv|mov|m4v)$/i;
 	const AUDIO_EXT_RE = /^(mp3|wav|ogg|m4a|aac)$/i;
 	const FILE_TYPES = {
@@ -178,7 +178,7 @@ frappe.provide("project_chat");
 		ppt: ["PPT", "#e8730c"], pptx: ["PPT", "#e8730c"], odp: ["ODP", "#e8730c"],
 		txt: ["TXT", "#6b7785"], json: ["JSON", "#6b7785"], xml: ["XML", "#6b7785"],
 		zip: ["ZIP", "#8a63d2"], rar: ["RAR", "#8a63d2"], "7z": ["7Z", "#8a63d2"], gz: ["GZ", "#8a63d2"],
-		png: ["PNG", "#139fb5"], jpg: ["JPG", "#139fb5"], jpeg: ["JPG", "#139fb5"], gif: ["GIF", "#139fb5"], webp: ["IMG", "#139fb5"], svg: ["SVG", "#139fb5"],
+		png: ["PNG", "#139fb5"], jpg: ["JPG", "#139fb5"], jpeg: ["JPG", "#139fb5"], jfif: ["JPG", "#139fb5"], gif: ["GIF", "#139fb5"], webp: ["IMG", "#139fb5"], svg: ["SVG", "#139fb5"],
 		mp4: ["MP4", "#d94f8f"], mov: ["MOV", "#d94f8f"], webm: ["VID", "#d94f8f"],
 		mp3: ["MP3", "#a259d9"], wav: ["WAV", "#a259d9"],
 		dwg: ["DWG", "#5f6b7a"], dxf: ["DXF", "#5f6b7a"],
