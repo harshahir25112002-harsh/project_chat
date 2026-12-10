@@ -277,6 +277,21 @@
 	height: 100%;
 	object-fit: cover;
 }
+/* project logo / photo (taken from the Project's sidebar attachments) */
+.pc-av-img {
+	background: #fff;
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.pc-av-img img {
+	display: block;
+	user-select: none;
+}
+/* wide or tall logos: show the whole logo inside the circle */
+.pc-av-fit img {
+	box-sizing: border-box;
+	padding: 14%;
+	object-fit: contain;
+}
 .pc-av-sm {
 	width: 28px;
 	height: 28px;

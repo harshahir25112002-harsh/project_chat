@@ -64,9 +64,40 @@ frappe.provide("project_chat");
 	};
 	function avatar(name, image, size = "md", square = false) {
 		const cls = `pc-av pc-av-${size}${square ? " pc-av-sq" : ""}`;
-		if (image) return `<span class="${cls}"><img src="${esc(image)}" alt=""></span>`;
+		if (image)
+			return `<span class="${cls} pc-av-img" data-initials="${esc(initials(name))}" data-color="${colorFor(
+				name
+			)}"><img src="${esc(image)}" alt="" loading="lazy" draggable="false"></span>`;
 		return `<span class="${cls}" style="background:${colorFor(name)}">${esc(initials(name))}</span>`;
 	}
+
+	// Picture auto-fit (like a WhatsApp DP):
+	//  * photos / square logos fill the whole circle
+	//  * wide or tall logos are shown complete on a white circle (nothing cut off)
+	//  * a picture that cannot be loaded falls back to the coloured initials
+	document.addEventListener(
+		"load",
+		(e) => {
+			const img = e.target;
+			const box = img && img.tagName === "IMG" ? img.parentElement : null;
+			if (!box || !box.classList.contains("pc-av-img")) return;
+			const ratio = img.naturalWidth / (img.naturalHeight || 1);
+			box.classList.toggle("pc-av-fit", ratio > 1.2 || ratio < 0.83);
+		},
+		true
+	);
+	document.addEventListener(
+		"error",
+		(e) => {
+			const img = e.target;
+			const box = img && img.tagName === "IMG" ? img.parentElement : null;
+			if (!box || !box.classList.contains("pc-av-img")) return;
+			box.classList.remove("pc-av-img", "pc-av-fit");
+			box.style.background = box.getAttribute("data-color") || "";
+			box.textContent = box.getAttribute("data-initials") || "";
+		},
+		true
+	);
 
 	const DT_RE = /(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?/;
 	function parseRaw(str) {
@@ -391,7 +422,7 @@ frappe.provide("project_chat");
 			this.$el.html(`
 				<div class="pc-header">
 					${this.on_back ? `<button class="pc-icon-btn pc-back" title="${__("Back")}">${ICON.back}</button>` : ""}
-					${avatar(title, null, "lg", true)}
+					${avatar(title, p.image, "lg")}
 					<div class="pc-head-text">
 						<div class="pc-head-title" title="${esc(title)}">${esc(title)}</div>
 						<div class="pc-head-sub">
@@ -1176,6 +1207,13 @@ frappe.provide("project_chat");
 				this.$msgs[0].scrollTop = top;
 			} else if (event === "pc_typing") this.showTyping(data);
 			else if (event === "pc_members") this.load(this.project);
+			else if (event === "pc_project_image") {
+				// Logo uploaded / removed in the Project sidebar: swap the header picture only
+				this.info = Object.assign({}, this.info, { image: data.image || null });
+				const p = this.info;
+				const title = p.project_name || p.name || this.project;
+				this.$el.find(".pc-header > .pc-av").replaceWith(avatar(title, p.image, "lg"));
+			}
 		}
 
 		onMessage(m) {
@@ -1331,7 +1369,7 @@ frappe.provide("project_chat");
 						const t = c.last_message ? listTime(msgDate(c.last_message)) : "";
 						return `
 						<div class="pc-conv${c.name === this.active ? " active" : ""}" data-project="${esc(c.name)}">
-							${avatar(title, null, "md", true)}
+							${avatar(title, c.image, "md")}
 							<div class="pc-conv-body">
 								<div class="pc-conv-top">
 									<span class="pc-conv-name" title="${esc(title)}">${esc(title)}</span>
@@ -1388,6 +1426,9 @@ frappe.provide("project_chat");
 					c.last_message = Object.assign({}, c.last_message, data);
 					this.renderList();
 				}
+			} else if (event === "pc_project_image") {
+				c.image = data.image || null;
+				this.renderList();
 			} else if (event === "pc_deleted") {
 				clearTimeout(this._reloadTimer);
 				this._reloadTimer = setTimeout(() => this.loadConvs(), 400);
@@ -1454,7 +1495,7 @@ frappe.provide("project_chat");
 	function bindRealtime() {
 		if (bound || !frappe.realtime || !frappe.realtime.on) return;
 		bound = true;
-		["pc_message", "pc_updated", "pc_deleted", "pc_read", "pc_typing", "pc_members"].forEach((ev) =>
+		["pc_message", "pc_updated", "pc_deleted", "pc_read", "pc_typing", "pc_members", "pc_project_image"].forEach((ev) =>
 			frappe.realtime.on(ev, dispatch(ev))
 		);
 	}

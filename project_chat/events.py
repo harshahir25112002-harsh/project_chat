@@ -154,3 +154,23 @@ def task_on_update(doc, method=None):
 				doc.subject, get_fullname(doc.get("completed_by") or frappe.session.user)
 			),
 		)
+
+
+# ---------------------------------------------------------------------------
+# File: project logo uploaded / removed in the Project sidebar -> update open chats
+# ---------------------------------------------------------------------------
+def project_file_changed(doc, method=None):
+	if doc.get("attached_to_doctype") != "Project" or not doc.get("attached_to_name"):
+		return
+	from project_chat.api import IMAGE_EXT, broadcast, get_project_images, recipients
+
+	if not (doc.get("file_url") or "").lower().split("?")[0].endswith(IMAGE_EXT):
+		return
+	project = doc.attached_to_name
+	if not frappe.db.exists("Project", project):
+		return
+	broadcast(
+		"pc_project_image",
+		{"project": project, "image": get_project_images([project]).get(project)},
+		recipients(project),
+	)

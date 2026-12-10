@@ -61,6 +61,10 @@ doc_events = {
 	"ToDo": {
 		"on_update": "project_chat.events.todo_on_update",
 	},
+	"File": {
+		"on_update": "project_chat.events.project_file_changed",
+		"after_delete": "project_chat.events.project_file_changed",
+	},
 }
 
 # ---------------------------------------------------------------------------

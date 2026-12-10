@@ -253,6 +253,50 @@ def _get_reads(project):
 
 
 # ---------------------------------------------------------------------------
+# Project picture ("DP") for the chat, taken from the Project's sidebar attachments
+# ---------------------------------------------------------------------------
+def get_project_images(projects):
+	"""{project: image_url}
+
+	The picture is an image attached to the Project (sidebar → Attachments):
+	  * an image whose file name contains "logo" wins,
+	  * otherwise the most recently attached image.
+	Files sent in the chat are also attached to the Project, so they are skipped.
+	"""
+	projects = [p for p in (projects or []) if p]
+	if not projects:
+		return {}
+
+	files = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "Project", "attached_to_name": ("in", projects), "is_folder": 0},
+		fields=["attached_to_name", "file_url", "file_name"],
+		order_by="creation desc",
+	)
+	files = [f for f in files if f.file_url and f.file_url.lower().split("?")[0].endswith(IMAGE_EXT)]
+	if not files:
+		return {}
+
+	chat_files = set(
+		frappe.get_all(
+			"Project Chat Message",
+			filters={"attachment": ("in", list({f.file_url for f in files}))},
+			pluck="attachment",
+		)
+	)
+
+	out = {}
+	for f in files:  # newest first
+		if f.file_url in chat_files:
+			continue
+		is_logo = "logo" in (f.file_name or f.file_url).lower()
+		current = out.get(f.attached_to_name)
+		if current is None or (is_logo and not current["logo"]):
+			out[f.attached_to_name] = {"url": f.file_url, "logo": is_logo}
+	return {project: v["url"] for project, v in out.items()}
+
+
+# ---------------------------------------------------------------------------
 # Whitelisted API
 # ---------------------------------------------------------------------------
 @frappe.whitelist()
@@ -292,6 +336,8 @@ def get_conversations():
 		)
 	}
 
+	images = get_project_images(projects)
+
 	out = []
 	for name in projects:
 		p = pdata.get(name)
@@ -321,6 +367,7 @@ def get_conversations():
 			{
 				"name": name,
 				"project_name": p.project_name or name,
+				"image": images.get(name),
 				"status": p.status,
 				"percent_complete": p.percent_complete,
 				"member": is_member,
@@ -365,11 +412,13 @@ def get_messages(project, before=None, after=None, limit=40):
 	}
 
 	if not before:
+		info = frappe.db.get_value(
+			"Project", project, ["name", "project_name", "status", "percent_complete"], as_dict=True
+		)
+		info["image"] = get_project_images([project]).get(project)
 		res.update(
 			{
-				"project": frappe.db.get_value(
-					"Project", project, ["name", "project_name", "status", "percent_complete"], as_dict=True
-				),
+				"project": info,
 				"members": get_chat_members(project),
 				"reads": _get_reads(project),
 				"can_send": can_send(project),
@@ -482,7 +531,16 @@ def delete_message(name):
 	if doc.sender != user and not is_chat_admin(user):
 		frappe.throw(_("You can only delete your own messages."), frappe.PermissionError)
 	project = doc.project
+	attachment = doc.attachment
 	doc.delete(ignore_permissions=True)
+	# "Delete for everyone" also removes the sent file (unless another message still uses it)
+	if attachment and not frappe.db.exists("Project Chat Message", {"attachment": attachment}):
+		for file_name in frappe.get_all(
+			"File",
+			filters={"file_url": attachment, "attached_to_doctype": "Project", "attached_to_name": project},
+			pluck="name",
+		):
+			frappe.delete_doc("File", file_name, ignore_permissions=True)
 	broadcast("pc_deleted", {"project": project, "name": name}, recipients(project))
 
 
